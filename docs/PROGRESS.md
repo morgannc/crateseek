@@ -30,3 +30,16 @@
 - [x] `docs/MANUAL_TESTS.md` written for the real network
 
 Next: phase 3.
+
+## Phase 3 — metadata, covers, news, genres (in progress: research only, no code yet)
+- Read `docs/spec/phase-3.md`. No phase 3 files or tests have been written yet.
+- Official docs checked on 2026-12-22:
+  - MusicBrainz: 1 req/s per IP average, meaningful identifying User-Agent required (planned: `Crateseek/0.1.0 (https://github.com/crateseek/crateseek)`); `/ws/2/...?...&fmt=json`.
+  - Cover Art Archive: `/release/{mbid}` JSON (thumbnails 250/500/1200, `front`), `/release/{mbid}/front-500`; no rate limit documented, use polite 1 req/s and cache.
+  - iTunes Search API: no key, ~20 calls/min (use ~3 s interval), identifying UA, cache results; artwork upgrade `100x100` -> `600x600`, official `trackViewUrl`/`collectionViewUrl`.
+  - Deezer public API: no key/client ID; conservative 1 req/s; editorial releases may be empty -> fall back to another news source. No Spotify/Beatport, no scraping.
+- Planned crates: `reqwest` 0.13.5 (`rustls`), `async-trait` 0.1.92, `unicode-normalization` 0.1.26, `roxmltree` 0.21.3 for RSS/Atom (avoid feed-rs), `sha2` for cache keys.
+- Planned `crates/metadata`: rate-limited HTTP client + disk cache (metadata/covers 30 d, news 6 h, stale-cache offline fallback), providers Deezer/iTunes/MusicBrainz/Cover Art Archive/RSS+Atom feeds with capability flags and trait methods, filename parsing + matching (ISRC first, fuzzy score, duration tolerance 3 s, threshold, never overwrite tags), genre taxonomy map, aggregator with news fallback, cover image byte fetch for the Rust image cache.
+- Planned tests: recorded fixtures per provider served by a local test HTTP server (no live network in tests), UA/rate-limit/cache-TTL/offline tests, 30+ filename shapes, matching and genre mapping tests.
+- Planned integration: Tauri `get_news`, `fetch_cover_image`, `resolve_genre`, `open_external`; Bootstrap genre taxonomy; News cover grid with genre/source/period filters, "Search on Soulseek" prefill and store links; SearchView genre filter resolving visible rows lazily and showing `unknown` when unresolved (providers down remains usable).
+- Last gate passed at commit `33cdea8`. Follow the Agent workflow rules in `AGENTS.md`; re-run the full gate before committing each phase/subphase.

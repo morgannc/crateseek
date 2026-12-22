@@ -41,3 +41,11 @@ symphonia, rodio, keyring. Rust edition 2024, MSRV 1.94
 - Files under 400 lines; edit rather than rewrite. No comments unless needed.
 - Spec silent: simplest option, log one line in `docs/DECISIONS.md`.
 - Spec contradicted by real docs: follow real docs and log it.
+
+## Agent workflow
+
+- The main agent only plans, delegates, reviews and commits. It does not implement.
+- Every implementation or test task goes to a `general` subagent; code search goes to `explore`.
+- One task per subagent, with: goal, files, acceptance criteria, test command.
+- Subagents return max 10 lines: files changed, test result, blockers. No code, no logs.
+- Run subagents sequentially unless their files are disjoint.
