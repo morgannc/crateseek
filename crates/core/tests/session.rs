@@ -1,9 +1,9 @@
 use crateseek_core::{ClientConfig, CoreError, Session, SessionEvent, ShareIndex};
 use crateseek_mockslsk::{MockPeer, MockPeerConfig, MockServer, MockServerConfig, PeerMode};
 use crateseek_protocol::{
-    DistributedMessage, DistributedSearch, FileAttribute, LoginResponse, PeerMessage,
-    ServerRequest, ServerResponse, ShareFolder, SharedFile, password_checksum, read_server_request,
-    write_raw_frame, write_server_response,
+    ConnectionType, DistributedMessage, DistributedSearch, FileAttribute, LoginResponse,
+    PeerMessage, ServerRequest, ServerResponse, ShareFolder, SharedFile, password_checksum,
+    read_server_request, write_raw_frame, write_server_response,
 };
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -214,15 +214,21 @@ async fn unknown_server_message_code_is_ignored() {
         write_raw_frame(&mut stream, &unknown)
             .await
             .expect("unknown frame");
+        write_server_response(&mut stream, &ServerResponse::CantConnectToPeer { token: 5 })
+            .await
+            .expect("cant connect");
+        let search = DistributedMessage::Search(DistributedSearch::new("dave", 5, "jazz"))
+            .encode()
+            .expect("encode");
         write_server_response(
             &mut stream,
-            &ServerResponse::CantConnectToPeer {
-                token: 5,
-                username: "bob".to_owned(),
+            &ServerResponse::EmbeddedMessage {
+                distrib_code: search[0],
+                distrib_payload: search[1..].to_vec(),
             },
         )
         .await
-        .expect("cant connect");
+        .expect("distributed search");
         while read_server_request(&mut stream)
             .await
             .ok()
@@ -233,7 +239,128 @@ async fn unknown_server_message_code_is_ignored() {
 
     let config = ClientConfig::new("alice", "secret", addr).with_listen_port(0);
     let mut session = Session::connect(config).await.expect("connect");
-    let username = timeout(Duration::from_secs(2), async {
+    let event = timeout(Duration::from_secs(2), async {
+        loop {
+            match session.next_event(Duration::from_secs(1)).await {
+                Ok(SessionEvent::DistributedSearch { from, token, query }) => {
+                    return (from, token, query);
+                }
+                Ok(_) => continue,
+                Err(err) => panic!("session error: {err}"),
+            }
+        }
+    })
+    .await
+    .expect("event timeout");
+    assert_eq!(event, ("dave".to_owned(), 5, "jazz".to_owned()));
+    drop(session);
+    let _ = timeout(Duration::from_secs(2), server_task).await;
+}
+
+#[tokio::test]
+async fn malformed_known_server_message_is_ignored() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+    let addr = listener.local_addr().expect("addr");
+    let server_task = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let request = read_server_request(&mut stream)
+            .await
+            .expect("read request")
+            .expect("request");
+        assert!(matches!(request, ServerRequest::Login(_)));
+        write_server_response(
+            &mut stream,
+            &ServerResponse::Login(LoginResponse::Accepted {
+                motd: "mock".to_owned(),
+                ip: Ipv4Addr::LOCALHOST,
+                checksum: password_checksum("secret"),
+                supporter: false,
+            }),
+        )
+        .await
+        .expect("login response");
+        write_raw_frame(&mut stream, &[1, 0, 0, 0, 2])
+            .await
+            .expect("malformed frame");
+        let search = DistributedMessage::Search(DistributedSearch::new("dave", 88, "track"))
+            .encode()
+            .expect("encode");
+        write_server_response(
+            &mut stream,
+            &ServerResponse::EmbeddedMessage {
+                distrib_code: search[0],
+                distrib_payload: search[1..].to_vec(),
+            },
+        )
+        .await
+        .expect("distributed search");
+        while read_server_request(&mut stream)
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+        {}
+    });
+
+    let config = ClientConfig::new("alice", "secret", addr).with_listen_port(0);
+    let mut session = Session::connect(config).await.expect("connect");
+    let event = timeout(Duration::from_secs(2), async {
+        loop {
+            match session.next_event(Duration::from_secs(1)).await {
+                Ok(SessionEvent::DistributedSearch { from, token, query }) => {
+                    return (from, token, query);
+                }
+                Ok(_) => continue,
+                Err(err) => panic!("session error: {err}"),
+            }
+        }
+    })
+    .await
+    .expect("event timeout");
+    assert_eq!(event, ("dave".to_owned(), 88, "track".to_owned()));
+    drop(session);
+    let _ = timeout(Duration::from_secs(2), server_task).await;
+}
+
+#[tokio::test]
+async fn cant_connect_to_peer_token_only_keeps_session_alive() {
+    let server = MockServer::start(
+        MockServerConfig::new()
+            .with_user("alice", "secret")
+            .with_connect_failure(),
+    )
+    .await
+    .expect("mock server");
+    let peer = MockPeer::start(
+        MockPeerConfig::new("bob")
+            .with_mode(PeerMode::Direct)
+            .with_shares(test_shares().folders().to_vec()),
+    )
+    .await
+    .expect("mock peer");
+    server.register_peer(&peer);
+    let closed = TcpListener::bind("127.0.0.1:0").await.expect("bound");
+    let unreachable = closed.local_addr().expect("addr");
+    drop(closed);
+    server.register_peer_address("carol", unreachable);
+
+    let config = ClientConfig::new("alice", "secret", server.addr())
+        .with_listen_port(0)
+        .with_shares(test_shares());
+    let mut session = Session::connect(config).await.expect("connect");
+    match session
+        .next_event(Duration::from_secs(2))
+        .await
+        .expect("ready")
+    {
+        SessionEvent::Ready { .. } => {}
+        other => panic!("unexpected first event: {other:?}"),
+    }
+    session
+        .send_peer_message("carol", ConnectionType::Peer, PeerMessage::GetShareFileList)
+        .await
+        .expect("send peer message");
+    let failed = timeout(Duration::from_secs(5), async {
         loop {
             match session.next_event(Duration::from_secs(1)).await {
                 Ok(SessionEvent::PeerConnectFailed { username }) => return username,
@@ -243,8 +370,10 @@ async fn unknown_server_message_code_is_ignored() {
         }
     })
     .await
-    .expect("event timeout");
-    assert_eq!(username, "bob");
-    drop(session);
-    let _ = timeout(Duration::from_secs(2), server_task).await;
+    .expect("connect failure event timeout");
+    assert_eq!(failed, "carol");
+
+    let token = session.search("track").await.expect("search");
+    let response = wait_for_search_result(&mut session, token).await;
+    assert_eq!(response.username, "bob");
 }

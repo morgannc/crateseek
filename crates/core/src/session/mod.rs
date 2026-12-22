@@ -345,7 +345,21 @@ impl Session {
                             tracing::debug!(kind, code, "ignoring unknown server message");
                             continue;
                         }
-                        Ok(Err(err)) => return Err(err.into()),
+                        Ok(Err(err))
+                            if matches!(
+                                err,
+                                ProtocolError::Io(_)
+                                    | ProtocolError::UnexpectedEof
+                                    | ProtocolError::InvalidFrameLength(_)
+                                    | ProtocolError::FrameTooLarge { .. }
+                            ) =>
+                        {
+                            return Err(err.into());
+                        }
+                        Ok(Err(err)) => {
+                            tracing::debug!(error = %err, "ignoring malformed server message");
+                            continue;
+                        }
                         Err(_) => return Err(CoreError::Timeout("server read")),
                     };
                     match frame {

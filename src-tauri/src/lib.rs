@@ -101,6 +101,10 @@ pub fn run() {
                         }
                         Ok(None) => {}
                         Err(err) => {
+                            tracing::warn!(error = %err, "engine loop error");
+                            if !engine_loop.lock().await.is_connected() {
+                                let _ = tx.send(BackendEvent::connection(false)).await;
+                            }
                             let _ = tx.send(BackendEvent::error(err.to_string())).await;
                             tokio::time::sleep(Duration::from_millis(100)).await;
                         }

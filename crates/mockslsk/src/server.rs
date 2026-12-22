@@ -296,7 +296,7 @@ async fn handle_client(stream: TcpStream, peer_addr: SocketAddr, state: Arc<Mute
                 delay(&state).await;
                 let fail = lock_state(&state).config.fail_connect_to_peer;
                 if fail {
-                    let response = ServerResponse::CantConnectToPeer { token, username };
+                    let response = ServerResponse::CantConnectToPeer { token };
                     if tx.send(response).await.is_err() {
                         break;
                     }

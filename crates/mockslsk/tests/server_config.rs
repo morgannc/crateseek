@@ -68,6 +68,6 @@ async fn connect_failure_returns_cant_connect_response() {
         .expect("response");
     assert!(matches!(
         response,
-        ServerResponse::CantConnectToPeer { token: 7, username } if username == "bob"
+        ServerResponse::CantConnectToPeer { token: 7 }
     ));
 }

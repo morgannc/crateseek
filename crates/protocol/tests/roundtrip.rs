@@ -27,6 +27,18 @@ fn roundtrip_server_responses() {
 }
 
 #[test]
+fn cant_connect_to_peer_decodes_token_only() {
+    let mut payload = 1001u32.to_le_bytes().to_vec();
+    payload.extend_from_slice(&0x1122_3344u32.to_le_bytes());
+    let decoded = ServerResponse::decode(&payload).expect("decode");
+    assert_eq!(
+        decoded,
+        ServerResponse::CantConnectToPeer { token: 0x1122_3344 }
+    );
+    assert_eq!(decoded.encode().expect("encode"), payload);
+}
+
+#[test]
 fn roundtrip_peer_messages() {
     for msg in peer_messages() {
         let encoded = msg.encode().expect("encode");

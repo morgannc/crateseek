@@ -90,7 +90,6 @@ pub enum ServerResponse {
     PossibleParents(Vec<ParentCandidate>),
     CantConnectToPeer {
         token: u32,
-        username: String,
     },
     CheckPrivileges {
         seconds: u32,
@@ -180,10 +179,9 @@ impl ServerResponse {
                     w.write_u32(candidate.port);
                 }
             }
-            Self::CantConnectToPeer { token, username } => {
+            Self::CantConnectToPeer { token } => {
                 w.write_u32(1001);
                 w.write_u32(*token);
-                w.write_string(username)?;
             }
             Self::CheckPrivileges { seconds } => {
                 w.write_u32(92);
@@ -272,7 +270,6 @@ impl ServerResponse {
             }
             1001 => Ok(Self::CantConnectToPeer {
                 token: r.read_u32()?,
-                username: r.read_string()?,
             }),
             other => Err(ProtocolError::UnknownCode { kind, code: other }),
         }

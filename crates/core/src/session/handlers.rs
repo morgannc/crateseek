@@ -216,9 +216,13 @@ impl Session {
                 self.handle_possible_parents(candidates).await?;
                 Ok(None)
             }
-            ServerResponse::CantConnectToPeer { token, username } => {
-                self.pending_indirect.remove(&token);
-                Ok(Some(SessionEvent::PeerConnectFailed { username }))
+            ServerResponse::CantConnectToPeer { token } => {
+                let Some(pending) = self.pending_indirect.remove(&token) else {
+                    return Ok(None);
+                };
+                Ok(Some(SessionEvent::PeerConnectFailed {
+                    username: pending.username,
+                }))
             }
             ServerResponse::CheckPrivileges { .. } => Ok(None),
             ServerResponse::Login(_) => Err(CoreError::UnexpectedServerMessage("login")),

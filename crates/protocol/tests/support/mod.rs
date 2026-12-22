@@ -100,10 +100,7 @@ pub fn server_responses() -> Vec<ServerResponse> {
             ip: Ipv4Addr::new(192, 168, 1, 2),
             port: 2234,
         }]),
-        ServerResponse::CantConnectToPeer {
-            token: 3,
-            username: "bob".to_owned(),
-        },
+        ServerResponse::CantConnectToPeer { token: 3 },
         ServerResponse::CheckPrivileges { seconds: 3600 },
     ]
 }
