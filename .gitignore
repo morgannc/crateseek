@@ -1,0 +1,13 @@
+/target/
+**/target/
+node_modules/
+ui/dist/
+ui/.vite/
+src-tauri/gen/schemas/
+*.log
+.DS_Store
+.env
+.env.*
+
+.kilocode/
+.vscode/

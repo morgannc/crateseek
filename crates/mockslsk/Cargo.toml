@@ -1,0 +1,6 @@
+[package]
+name = "crateseek-mockslsk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Test Soulseek server and peer"

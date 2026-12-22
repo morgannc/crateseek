@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/protocol",
+  "crates/core",
+  "crates/metadata",
+  "crates/audio",
+  "crates/mockslsk",
+  "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+ts-rs = "12"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

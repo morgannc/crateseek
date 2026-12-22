@@ -1,0 +1,6 @@
+[package]
+name = "crateseek-metadata"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Metadata providers, cache, news and follows"
