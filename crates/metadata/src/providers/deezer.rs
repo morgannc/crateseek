@@ -75,6 +75,7 @@ struct DeezerAlbum {
 #[derive(Debug, Deserialize)]
 struct DeezerTrackDetail {
     preview: Option<String>,
+    bpm: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -203,6 +204,7 @@ impl MetadataProvider for DeezerProvider {
             artist_releases: true,
             artist_releases_by_id: true,
             label_releases: false,
+            bpm: true,
         }
     }
 
@@ -248,6 +250,16 @@ impl MetadataProvider for DeezerProvider {
             .get_json(self.id(), &url, CacheKind::Metadata)
             .await?;
         Ok(non_empty(track.preview))
+    }
+
+    async fn track_bpm(&self, track_id: &str) -> Result<Option<f64>, MetadataError> {
+        let path = format!("/track/{}", encode_component(track_id));
+        let url = self.url(&path, &[]);
+        let track: DeezerTrackDetail = self
+            .http
+            .get_json(self.id(), &url, CacheKind::Metadata)
+            .await?;
+        Ok(track.bpm.filter(|bpm| bpm.is_finite() && *bpm > 0.0))
     }
 
     async fn release_preview_url(&self, release_id: &str) -> Result<Option<String>, MetadataError> {

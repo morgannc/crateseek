@@ -5,12 +5,14 @@ use ts_rs::TS;
 mod browse;
 mod metadata;
 mod phase4;
+mod phase5;
 mod search;
 mod transfers;
 
 pub use browse::*;
 pub use metadata::*;
 pub use phase4::*;
+pub use phase5::*;
 pub use search::*;
 pub use transfers::*;
 
@@ -128,6 +130,7 @@ pub struct BackendEvent {
     pub message: Option<String>,
     pub connected: Option<bool>,
     pub follows_new: Option<Vec<NewReleaseEventDto>>,
+    pub analysis_updated: Option<Vec<SharedTrackAnalysisDto>>,
 }
 
 impl BackendEvent {
@@ -141,6 +144,7 @@ impl BackendEvent {
             message: None,
             connected: None,
             follows_new: None,
+            analysis_updated: None,
         }
     }
 
@@ -165,6 +169,12 @@ impl BackendEvent {
     pub fn follows_new(events: Vec<NewReleaseEventDto>) -> Self {
         let mut event = Self::new("follows_new");
         event.follows_new = Some(events);
+        event
+    }
+
+    pub fn analysis_updated(analysis: Vec<SharedTrackAnalysisDto>) -> Self {
+        let mut event = Self::new("analysis_updated");
+        event.analysis_updated = Some(analysis);
         event
     }
 

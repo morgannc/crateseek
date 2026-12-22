@@ -13,6 +13,7 @@ pub struct ProviderCapabilities {
     pub artist_releases: bool,
     pub artist_releases_by_id: bool,
     pub label_releases: bool,
+    pub bpm: bool,
 }
 
 #[async_trait]
@@ -87,6 +88,13 @@ pub trait MetadataProvider: Send + Sync {
         Err(MetadataError::Unsupported {
             provider: self.id(),
             capability: "label_releases",
+        })
+    }
+
+    async fn track_bpm(&self, _track_id: &str) -> Result<Option<f64>, MetadataError> {
+        Err(MetadataError::Unsupported {
+            provider: self.id(),
+            capability: "track_bpm",
         })
     }
 }

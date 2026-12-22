@@ -281,6 +281,7 @@ impl MetadataProvider for MusicBrainzProvider {
             artist_releases: true,
             artist_releases_by_id: true,
             label_releases: true,
+            bpm: false,
         }
     }
 

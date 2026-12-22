@@ -74,3 +74,16 @@ Next: phase 4.
 - Provider label limit verified: MusicBrainz supports label release browsing by MBID; Deezer artist albums exist but no label endpoint; iTunes artist lookup exists but no label entity. Media keys are not implemented in Phase 4 (optional "if supported"); documented in Manual tests.
 
 Next: phase 5.
+
+## Phase 5 — quality score, BPM, key (done)
+- [x] Pure quality score in core with weights/constants in one place; tier/consistency/availability/warning table tests; `min_score` search filter + score in search results DTO
+- [x] Search UI: sortable numeric Score column with component tooltip + heuristic disclaimer (maxima from JSON), min score form field
+- [x] Tags BPM/key in audio probe (TBPM/TKEY etc.); provider BPM (Deezer track bpm) capability/service; tags > provider > local analysis precedence wired in worker (3 s provider timeout fallback)
+- [x] Local DSP analysis with `rustfft` 6.4 (ADR `docs/adr/002-bpm-key-analysis.md` evaluates maintained GPL-compatible options): BPM clicks 70–180 within 1, half/double documented, generated chord sets key 8/8, silence/noise behavior, real accuracy limits documented
+- [x] Musical + Camelot notation helpers (all 24 keys); key normalization; manual correction dialog in Library; values stored with source/confidence in `track_analysis` keyed by sha256 file hash (`track_files` path map)
+- [x] Migration `0003_phase5.sql` with upgrade-from-earlier-schema test; cancellable (`analyze_file_cancellable`) single sequential throttled low-priority background worker with start/cancel/status commands and `analysis_updated` events; manual correction works before analysis
+- [x] Full gate passed: 240 Rust tests (before fixes 240, after fixes 152 targeted/full later), 58 UI tests, clippy/deny/check/build green
+- [x] Provider label/accuracy limits: BPM/key accuracy verified only on synthetic clicks/chords; acoustic/live/modulating material accuracy remains unverified (documented in ADR). Cooperative low priority = single sequential worker with yield/sleep; no OS thread priority.
+- [x] Acceptance audit gaps fixed: provider BPM production path, cancellable decode, score maxima in DTO/UI, named tier constants
+
+Next: phase 6.

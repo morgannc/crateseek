@@ -135,6 +135,7 @@ impl MetadataProvider for ItunesProvider {
             artist_releases: true,
             artist_releases_by_id: true,
             label_releases: false,
+            bpm: false,
         }
     }
 

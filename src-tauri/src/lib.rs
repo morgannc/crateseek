@@ -1,10 +1,12 @@
 //! Thin Tauri command and event layer. No business logic lives here.
 
+mod analysis_worker;
 mod commands;
 mod dto;
 mod follows_runner;
 mod metadata_commands;
 mod phase4_commands;
+mod phase5_commands;
 
 use crateseek_audio::Player;
 use crateseek_core::{Database, Engine, FOLLOW_CHECK_INTERVAL_SECS, KeyringStore};
@@ -12,6 +14,7 @@ use crateseek_metadata::{MetadataConfig, MetadataService};
 use dto::BackendEvent;
 use serde::Serialize;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 use tokio::sync::{Mutex, mpsc};
@@ -39,6 +42,7 @@ pub struct AppState {
     pub(crate) metadata: Arc<MetadataService>,
     pub(crate) event_tx: mpsc::Sender<BackendEvent>,
     pub(crate) player: Arc<Mutex<Player>>,
+    pub(crate) analysis_cancel: Arc<AtomicBool>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -61,12 +65,20 @@ pub fn run() {
             })?);
             let (event_tx, mut event_rx) = mpsc::channel::<BackendEvent>(256);
             let player = Arc::new(Mutex::new(Player::new()));
+            let analysis_cancel = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
                 engine: engine.clone(),
                 metadata: metadata.clone(),
                 event_tx: event_tx.clone(),
                 player,
+                analysis_cancel: analysis_cancel.clone(),
             });
+            analysis_worker::spawn(
+                engine.clone(),
+                metadata.clone(),
+                event_tx.clone(),
+                analysis_cancel,
+            );
 
             let engine_loop = engine.clone();
             let tx = event_tx.clone();
@@ -192,6 +204,11 @@ pub fn run() {
             phase4_commands::player_stop,
             phase4_commands::player_seek,
             phase4_commands::player_set_volume,
+            phase5_commands::list_shared_analysis,
+            phase5_commands::set_track_analysis,
+            phase5_commands::analysis_status,
+            phase5_commands::start_analysis,
+            phase5_commands::cancel_analysis,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

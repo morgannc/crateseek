@@ -1,3 +1,4 @@
+use crate::analysis::AnalysisStore;
 use crate::db::{Database, SharedFileRow};
 use crate::error::CoreError;
 use crate::follows::FollowManager;
@@ -23,6 +24,7 @@ use tokio::sync::mpsc;
 mod network;
 mod peer_handlers;
 mod phase4;
+mod phase5;
 mod resolver;
 mod scan;
 mod session_events;
@@ -68,6 +70,7 @@ pub struct Engine {
     playlists: PlaylistManager,
     wishlist: WishlistManager,
     follows: FollowManager,
+    analysis: AnalysisStore,
     session: Option<Session>,
     session_password: Option<String>,
     transfer_tx: mpsc::Sender<TransferTaskEvent>,
@@ -92,6 +95,7 @@ impl Engine {
         let playlists = PlaylistManager::new(db.clone());
         let wishlist = WishlistManager::new(db.clone());
         let follows = FollowManager::new(db.clone());
+        let analysis = AnalysisStore::new(db.clone());
         let (transfer_tx, transfer_rx) = mpsc::channel(128);
         Ok(Self {
             db,
@@ -102,6 +106,7 @@ impl Engine {
             playlists,
             wishlist,
             follows,
+            analysis,
             session: None,
             session_password: None,
             transfer_tx,

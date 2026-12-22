@@ -3,6 +3,7 @@ import type { BrowseSharesDto } from "./BrowseSharesDto";
 import type { FolderContentsDto } from "./FolderContentsDto";
 import type { NewReleaseEventDto } from "./NewReleaseEventDto";
 import type { SearchDeltaDto } from "./SearchDeltaDto";
+import type { SharedTrackAnalysisDto } from "./SharedTrackAnalysisDto";
 import type { TransferDto } from "./TransferDto";
 
-export type BackendEvent = { kind: string, search_delta: SearchDeltaDto | null, transfers: Array<TransferDto> | null, browse: BrowseSharesDto | null, folder_contents: FolderContentsDto | null, message: string | null, connected: boolean | null, follows_new: Array<NewReleaseEventDto> | null, };
+export type BackendEvent = { kind: string, search_delta: SearchDeltaDto | null, transfers: Array<TransferDto> | null, browse: BrowseSharesDto | null, folder_contents: FolderContentsDto | null, message: string | null, connected: boolean | null, follows_new: Array<NewReleaseEventDto> | null, analysis_updated: Array<SharedTrackAnalysisDto> | null, };

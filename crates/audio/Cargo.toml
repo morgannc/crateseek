@@ -7,6 +7,7 @@ description = "Audio decoding, playback, tags, BPM and key detection"
 
 [dependencies]
 rodio = { version = "0.23", default-features = false, features = ["playback", "mp3", "flac", "wav", "vorbis", "mp4"] }
+rustfft = "6.4"
 serde.workspace = true
 symphonia = { version = "0.5.4", features = ["mp3", "aac", "isomp4", "alac"] }
 thiserror.workspace = true

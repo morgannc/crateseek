@@ -5,6 +5,7 @@ export type { CellValue } from './virtual';
 export interface TableRow {
   id: string;
   cells: CellValue[];
+  titles?: (string | null | undefined)[];
   raw?: unknown;
 }
 

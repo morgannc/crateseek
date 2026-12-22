@@ -14,6 +14,7 @@ pub struct SearchFilters {
     pub min_size: Option<u64>,
     pub max_size: Option<u64>,
     pub free_slot_only: bool,
+    pub min_score: Option<u8>,
 }
 
 impl SearchFilters {
@@ -47,6 +48,13 @@ impl SearchFilters {
         if self.excluded_words.iter().any(|word| word.len() > 100) {
             return Err(CoreError::InvalidInput(
                 "excluded word is too long".to_owned(),
+            ));
+        }
+        if let Some(score) = self.min_score
+            && score > crate::score::QUALITY_MAX_SCORE
+        {
+            return Err(CoreError::InvalidInput(
+                "minimum score must be between 0 and 100".to_owned(),
             ));
         }
         Ok(())
@@ -90,6 +98,8 @@ pub struct SearchResultItem {
     pub bitrate: Option<u32>,
     pub duration: Option<u32>,
     pub free_slot: bool,
+    pub upload_speed: u32,
+    pub queue_length: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -243,7 +253,20 @@ impl SearchManager {
             if !matches_filters(&tab.filters, file, response.slot_available) {
                 continue;
             }
-            let item = item_from_file(from, file, response.slot_available);
+            let item = item_from_file(
+                from,
+                file,
+                response.slot_available,
+                response.upload_speed,
+                response.queued_uploads,
+            );
+            if tab
+                .filters
+                .min_score
+                .is_some_and(|minimum| item.quality_score().total < minimum)
+            {
+                continue;
+            }
             if !tab.seen.insert((item.username.clone(), item.path.clone())) {
                 continue;
             }
@@ -269,7 +292,13 @@ impl SearchManager {
     }
 }
 
-fn item_from_file(username: &str, file: &SharedFile, free_slot: bool) -> SearchResultItem {
+fn item_from_file(
+    username: &str,
+    file: &SharedFile,
+    free_slot: bool,
+    upload_speed: u32,
+    queue_length: u32,
+) -> SearchResultItem {
     let extension = extension_of(&file.path);
     let bitrate = file
         .attributes
@@ -289,6 +318,8 @@ fn item_from_file(username: &str, file: &SharedFile, free_slot: bool) -> SearchR
         bitrate,
         duration,
         free_slot,
+        upload_speed,
+        queue_length,
     }
 }
 

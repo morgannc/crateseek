@@ -160,6 +160,7 @@ async fn search_filters_cap_history_and_ten_thousand_results() {
         min_size: Some(10),
         max_size: Some(10_000),
         free_slot_only: true,
+        min_score: None,
     };
     let tab = manager.start(filters.clone()).await.expect("start");
     assert!(tab.query.contains("-live"));

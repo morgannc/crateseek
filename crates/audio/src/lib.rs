@@ -10,13 +10,18 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, StandardTagKey};
 use symphonia::core::probe::Hint;
 
+mod analysis;
 mod player;
+pub use analysis::{
+    AudioAnalysis, DetectedKey, analyze_file, analyze_file_cancellable, analyze_samples,
+    camelot_notation, normalize_musical_key,
+};
 pub use player::{
     AudioError, MAX_QUEUE_LEN, PREVIEW_MAX_MS, PlaybackBackend, Player, PlayerState, PlayerTrack,
     TrackInfo, TrackSource,
 };
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AudioMetadata {
     pub duration_ms: Option<u64>,
     pub bitrate_kbps: Option<u32>,
@@ -24,6 +29,26 @@ pub struct AudioMetadata {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
+    pub bpm: Option<f64>,
+    pub key: Option<String>,
+}
+
+fn parse_bpm_tag(value: &str) -> Option<f64> {
+    let parsed = value.trim().parse::<f64>().ok()?;
+    if parsed.is_finite() && (20.0..=400.0).contains(&parsed) {
+        Some(parsed)
+    } else {
+        None
+    }
+}
+
+fn parse_key_tag(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
 }
 
 pub fn probe_audio(path: &Path) -> AudioMetadata {
@@ -89,12 +114,18 @@ pub fn probe_audio(path: &Path) -> AudioMetadata {
                 std_key == Some(StandardTagKey::Artist) || (std_key.is_none() && name == "artist");
             let is_album =
                 std_key == Some(StandardTagKey::Album) || (std_key.is_none() && name == "album");
+            let is_bpm = std_key == Some(StandardTagKey::Bpm) || name == "tbpm" || name == "bpm";
+            let is_key = matches!(name.as_str(), "tkey" | "initialkey" | "key");
             if is_title && metadata.title.is_none() {
                 metadata.title = Some(value);
             } else if is_artist && metadata.artist.is_none() {
                 metadata.artist = Some(value);
             } else if is_album && metadata.album.is_none() {
                 metadata.album = Some(value);
+            } else if is_bpm && metadata.bpm.is_none() {
+                metadata.bpm = parse_bpm_tag(&value);
+            } else if is_key && metadata.key.is_none() {
+                metadata.key = parse_key_tag(&value);
             }
         }
     }
@@ -144,5 +175,23 @@ mod tests {
         let metadata = probe_audio(Path::new("/nonexistent/file.mp3"));
         assert_eq!(metadata.duration_ms, None);
         assert_eq!(metadata.format.as_deref(), Some("mp3"));
+    }
+
+    #[test]
+    fn parses_bpm_tag_values_in_valid_range() {
+        assert_eq!(parse_bpm_tag(" 128 "), Some(128.0));
+        assert_eq!(parse_bpm_tag("20"), Some(20.0));
+        assert_eq!(parse_bpm_tag("400.0"), Some(400.0));
+        assert_eq!(parse_bpm_tag("19.99"), None);
+        assert_eq!(parse_bpm_tag("400.01"), None);
+        assert_eq!(parse_bpm_tag("NaN"), None);
+        assert_eq!(parse_bpm_tag("fast"), None);
+    }
+
+    #[test]
+    fn parses_key_tag_values() {
+        assert_eq!(parse_key_tag(" Am ").as_deref(), Some("Am"));
+        assert_eq!(parse_key_tag("8B").as_deref(), Some("8B"));
+        assert_eq!(parse_key_tag("   "), None);
     }
 }

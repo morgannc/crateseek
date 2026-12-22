@@ -34,6 +34,7 @@ async fn deezer_search_cover_preview_genres_and_releases() {
     let provider = DeezerProvider::with_base_url(Arc::clone(&http), server.url(""));
     let q = sample_query();
     assert_eq!(provider.id(), "deezer");
+    assert!(provider.capabilities().bpm);
     let results = provider.search_track(&q).await.expect("search");
     assert_eq!(results.len(), 1);
     let c = &results[0];
@@ -60,6 +61,8 @@ async fn deezer_search_cover_preview_genres_and_releases() {
             .as_deref()
             .is_some_and(|u| u.ends_with("/stream/example.mp3"))
     );
+    let bpm = provider.track_bpm("3135556").await.expect("bpm");
+    assert_eq!(bpm, Some(123.5));
     let genres = provider.genres(&q).await.expect("genres");
     assert_eq!(genres, ["Electronic", "Dance"]);
     provider.genres(&q).await.expect("cached genres");

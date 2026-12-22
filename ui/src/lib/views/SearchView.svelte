@@ -12,6 +12,7 @@
   import { formatBitrate, formatBytes, formatDuration, formatDateTime } from '../format';
   import { GenreQueue, matchesGenreFilter } from '../genre-queue';
   import { genreLabel, genreOptions } from '../genres';
+  import { parseMinScore, scoreTooltip } from '../phase5';
   import type { TableAction, TableColumn, TableRow } from '../table';
   import VirtualTable from '../components/VirtualTable.svelte';
 
@@ -48,7 +49,9 @@
   let minSize = $state('');
   let maxSize = $state('');
   let freeSlot = $state(false);
+  let minScore = $state('');
   let genreFilter = $state('all');
+  let formError = $state<string | null>(null);
 
   const resolvedGenres = new SvelteMap<string, string>();
   const genreQueue = new GenreQueue({
@@ -72,7 +75,10 @@
     { label: t('colFormat'), sortable: true, width: '5.5rem' },
     { label: t('colDuration'), sortable: true, align: 'right', width: '6rem' },
     { label: t('colSlot'), sortable: true, width: '6rem' },
+    { label: t('colScore'), sortable: true, align: 'right', width: '5rem' },
   ]);
+
+  const SCORE_COLUMN = 8;
 
   let rows = $derived.by((): TableRow[] => {
     const tab = activeTab;
@@ -82,6 +88,8 @@
     tab.results.forEach((item, index) => {
       const resolved = resolvedGenres.get(item.path);
       if (!matchesGenreFilter(resolved, genreFilter)) return;
+      const titles: (string | null | undefined)[] = columns.map(() => undefined);
+      titles[SCORE_COLUMN] = scoreTooltip(item.score, t);
       result.push({
         id: `${tab.id}-${item.username}-${item.path}-${index}`,
         cells: [
@@ -93,7 +101,9 @@
           item.format ?? '—',
           formatDuration(item.duration),
           item.free_slot ? '✓' : '—',
+          item.score.total,
         ],
+        titles,
         raw: item,
       });
     });
@@ -157,6 +167,12 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (!text.trim()) return;
+    const parsedScore = parseMinScore(minScore);
+    if (!parsedScore.valid) {
+      formError = t('searchMinScoreInvalid');
+      return;
+    }
+    formError = null;
     await on_start({
       text: text.trim(),
       excluded_words: excluded
@@ -168,6 +184,7 @@
       min_size: toMegabytes(minSize),
       max_size: toMegabytes(maxSize),
       free_slot_only: freeSlot,
+      min_score: parsedScore.value,
     });
   }
 </script>
@@ -214,6 +231,10 @@
       <span>{t('searchMaxSize')}</span>
       <input type="number" min="0" bind:value={maxSize} />
     </label>
+    <label class="field tiny">
+      <span>{t('searchMinScore')}</span>
+      <input type="number" min="0" max="100" step="1" bind:value={minScore} />
+    </label>
     <label class="check">
       <input type="checkbox" bind:checked={freeSlot} />
       <span>{t('searchFreeSlot')}</span>
@@ -221,8 +242,8 @@
     <button class="primary" type="submit" disabled={busy}>{t('searchSubmit')}</button>
   </form>
 
-  {#if error}
-    <div class="banner error" role="alert">{error}</div>
+  {#if formError || error}
+    <div class="banner error" role="alert">{formError ?? error}</div>
   {/if}
 
   <div class="tabs-row" role="tablist" aria-label={t('searchHistory')}>
@@ -303,12 +324,7 @@
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    min-width: 7rem;
-  }
+  .field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 7rem; }
   .field.grow { flex: 2 1 18rem; }
   .field.narrow { width: 7rem; }
   .field.tiny { width: 6.2rem; }
@@ -352,30 +368,15 @@
     font: 500 0.78rem/1.2 var(--font-body);
   }
   .search-tab:hover,
-  .search-tab:focus-visible {
-    border-color: var(--line-strong);
-    color: var(--text);
-  }
+  .search-tab:focus-visible { border-color: var(--line-strong); color: var(--text); }
   .search-tab.active {
     border-color: var(--accent);
     color: var(--text);
     background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   }
-  .tab-count {
-    font: 0.68rem/1 var(--font-mono);
-    color: var(--muted);
-  }
-  .live-dot {
-    width: 0.4rem;
-    height: 0.4rem;
-    border-radius: 50%;
-    background: var(--ok);
-  }
-  .notice {
-    margin: 0;
-    font-size: 0.78rem;
-    color: var(--accent-2);
-  }
+  .tab-count { font: 0.68rem/1 var(--font-mono); color: var(--muted); }
+  .live-dot { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--ok); }
+  .notice { margin: 0; font-size: 0.78rem; color: var(--accent-2); }
   .table-state {
     height: 100%;
     display: flex;
@@ -390,9 +391,6 @@
     color: var(--muted);
     background: var(--surface);
   }
-  .table-state strong {
-    color: var(--text);
-    font: 600 1rem/1.3 var(--font-display);
-  }
+  .table-state strong { color: var(--text); font: 600 1rem/1.3 var(--font-display); }
   .table-state p { margin: 0; font-size: 0.85rem; }
 </style>

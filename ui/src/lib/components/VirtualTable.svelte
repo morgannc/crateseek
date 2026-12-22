@@ -314,11 +314,12 @@
           >
             {#each columns as column, columnIndex (column.label)}
               {@const value = row.cells[columnIndex] ?? null}
+              {@const cellTitle = row.titles?.[columnIndex] ?? (value === null ? '' : String(value))}
               <div
                 class="vt-cell"
                 class:right={column.align === 'right'}
                 role="cell"
-                title={value === null ? '' : String(value)}
+                title={cellTitle}
               >
                 {value === null || value === '' ? '—' : value}
               </div>

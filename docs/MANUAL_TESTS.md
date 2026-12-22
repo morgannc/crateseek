@@ -59,6 +59,14 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] Player queue: play playlist, pause/resume, next/previous, seek, volume; confirm state/position update in the bottom bar and errors show without crashing (headless/no audio device case reports error).
 - [ ] Media keys: not wired in this phase (expected no global media-key response).
 
+## Quality score, BPM and key
+- [ ] Run a search and hover/read the score tooltip: confirm the heuristic disclaimer, format/bitrate, consistency, availability components and any inconsistency warning.
+- [ ] Set a minimum score filter and confirm low-score results are excluded; sort by Score ascending/descending.
+- [ ] With shared audio files, let the background analysis run; confirm BPM and key (musical + Camelot) appear in Library, source/confidence tooltips are visible, and Cancel/Start analysis controls work.
+- [ ] Manually edit BPM/key on a Library row (including a file not yet analyzed); confirm source becomes manual and values persist after restart; invalid key/BPM is rejected.
+- [ ] Verify provider BPM fallback when a file has no BPM tag and a matching provider track reports BPM (may require network; offline/timeout must fall back to local analysis).
+- [ ] Accuracy limitations: synthetic tests cover clicks 70-180 and generated chords; real electronic/acoustic/live music accuracy is unverified and half/double tempo decisions may need manual correction.
+
 ## Appearance and accessibility
 - [ ] Sidebar shows Search, Transfers, Browse, Library, News, Playlists, Following, Settings; Playlists/Following show empty states; News shows its grid or empty state.
 - [ ] Every list view shows loading, empty and error states (try offline browse, empty transfers, empty library).
@@ -69,7 +77,7 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] System `prefers-reduced-motion` disables pulsing/tuner animations.
 
 ## Known intentional limits at this phase
-- Playlists+Wishlist and Following are implemented; media keys are not wired. News uses public metadata APIs and user feeds without a built-in feed subscription list. Previews are capped at 30 s and buffered/cached in Rust.
+- Playlists+Wishlist, Following, playback, quality score and BPM/key analysis are implemented; media keys are not wired. News uses public metadata APIs and user feeds without a built-in feed subscription list. Previews are capped at 30 s and buffered/cached in Rust. BPM/key accuracy verified on synthetic material only; background analysis is cooperatively low priority (single throttled worker, no OS nice level).
 - Stored search result rows are not persisted across restarts; only search history metadata is kept.
 - UPnP port mapping is not implemented; open the configured listen port manually if needed.
 - Upload queue fairness is first-in-first-out by queue order.

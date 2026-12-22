@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { AnalysisStatusDto } from './bindings/AnalysisStatusDto';
 import type { AppError } from './bindings/AppError';
 import type { BackendEvent } from './bindings/BackendEvent';
 import type { Bootstrap } from './bindings/Bootstrap';
@@ -22,9 +23,11 @@ import type { SearchFiltersDto } from './bindings/SearchFiltersDto';
 import type { SearchTabDto } from './bindings/SearchTabDto';
 import type { SettingsInput } from './bindings/SettingsInput';
 import type { ShareFileDto } from './bindings/ShareFileDto';
+import type { SharedTrackAnalysisDto } from './bindings/SharedTrackAnalysisDto';
 import type { TransferDto } from './bindings/TransferDto';
 import type { WishlistItemDto } from './bindings/WishlistItemDto';
 
+export type { AnalysisStatusDto } from './bindings/AnalysisStatusDto';
 export type { AppError } from './bindings/AppError';
 export type { BackendEvent } from './bindings/BackendEvent';
 export type { Bootstrap } from './bindings/Bootstrap';
@@ -50,7 +53,10 @@ export type { SearchResultDto } from './bindings/SearchResultDto';
 export type { SearchTabDto } from './bindings/SearchTabDto';
 export type { SettingsInput } from './bindings/SettingsInput';
 export type { SettingsView } from './bindings/SettingsView';
+export type { QualityScoreDto } from './bindings/QualityScoreDto';
 export type { ShareFileDto } from './bindings/ShareFileDto';
+export type { SharedTrackAnalysisDto } from './bindings/SharedTrackAnalysisDto';
+export type { TrackAnalysisDto } from './bindings/TrackAnalysisDto';
 export type { TransferDto } from './bindings/TransferDto';
 export type { BrowseSharesDto } from './bindings/BrowseSharesDto';
 export type { WishlistItemDto } from './bindings/WishlistItemDto';
@@ -352,4 +358,28 @@ export function onBackendEvents(handler: (events: BackendEvent[]) => void): Prom
   return listen<BackendEvent[]>('crateseek://events', (event) => {
     handler(event.payload);
   });
+}
+
+export function listSharedAnalysis(): Promise<SharedTrackAnalysisDto[]> {
+  return call<SharedTrackAnalysisDto[]>('list_shared_analysis');
+}
+
+export function setTrackAnalysis(
+  path: string,
+  bpm: number | null,
+  key: string | null,
+): Promise<SharedTrackAnalysisDto> {
+  return call<SharedTrackAnalysisDto>('set_track_analysis', { path, bpm, key });
+}
+
+export function analysisStatus(): Promise<AnalysisStatusDto> {
+  return call<AnalysisStatusDto>('analysis_status');
+}
+
+export function startAnalysis(): Promise<void> {
+  return call<void>('start_analysis');
+}
+
+export function cancelAnalysis(): Promise<void> {
+  return call<void>('cancel_analysis');
 }

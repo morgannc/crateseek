@@ -12,6 +12,7 @@ crateseek-protocol = { path = "../protocol", version = "0.1.0" }
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 thiserror.workspace = true
 tokio.workspace = true
@@ -22,5 +23,4 @@ walkdir = "3"
 async-trait = "0.1.92"
 tokio = { workspace = true, features = ["test-util"] }
 crateseek-mockslsk = { path = "../mockslsk", version = "0.1.0" }
-sha2 = "0.10"
 tempfile = "3"

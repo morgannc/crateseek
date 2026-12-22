@@ -271,6 +271,7 @@ impl MetadataProvider for FeedsProvider {
             artist_releases: false,
             artist_releases_by_id: false,
             label_releases: false,
+            bpm: false,
         }
     }
 

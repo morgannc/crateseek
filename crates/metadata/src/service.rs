@@ -252,6 +252,24 @@ impl MetadataService {
         }
     }
 
+    pub async fn provider_bpm(
+        &self,
+        provider: &str,
+        track_id: &str,
+    ) -> Result<Option<f64>, MetadataError> {
+        let provider = provider.trim();
+        validate_identifier(provider, "provider")?;
+        validate_identifier(track_id, "track id")?;
+        let provider_impl = self
+            .providers
+            .iter()
+            .find(|candidate| candidate.id() == provider && candidate.capabilities().bpm)
+            .ok_or_else(|| {
+                MetadataError::InvalidInput(format!("bpm provider not available: {provider}"))
+            })?;
+        provider_impl.track_bpm(track_id).await
+    }
+
     pub async fn fetch_cover_image(
         &self,
         provider: &str,

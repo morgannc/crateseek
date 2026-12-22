@@ -61,6 +61,7 @@
   let passwordError = $state<string | null>(null);
   let connectAfterUnlock = $state(false);
   let followsRevision = $state(0);
+  let analysisRevision = $state(0);
   let unlisten: UnlistenFn | undefined;
 
   function applyBootstrap(data: Bootstrap): void {
@@ -108,6 +109,7 @@
       }
       if (event.connected !== undefined && event.connected !== null) connected = event.connected;
       if (event.follows_new && event.follows_new.length > 0) followsRevision += 1;
+      if (event.analysis_updated) analysisRevision += 1;
       if (event.kind === 'error' && event.message) {
         globalError = event.message; browseLoading = false; browseError = event.message;
       }
@@ -339,7 +341,8 @@
             scanning={libraryLoading}
             error={libraryError}
             report={scanReport}
-            on_rescan={() => void handleRescan()}
+            revision={analysisRevision}
+            on_rescan={handleRescan}
           />
         {:else if view === 'settings'}
           <SettingsView
