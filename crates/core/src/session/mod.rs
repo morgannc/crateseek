@@ -46,6 +46,7 @@ struct PendingIndirect {
     username: String,
     conn_type: ConnectionType,
     queued: Vec<PeerMessage>,
+    file_token: Option<u32>,
 }
 
 struct ParentInfo {

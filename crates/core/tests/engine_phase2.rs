@@ -271,20 +271,20 @@ async fn remote_peer_search_and_download_from_our_shares_blocking_traversal() {
                         direction: TransferDirection::Upload,
                         token,
                         path,
-                        file_size,
-                    } => break (token, path, file_size),
+                        ..
+                    } => break (token, path),
                     PeerMessage::PlaceInQueueResponse { .. } => continue,
                     other => return Err(format!("unexpected upload reply {other:?}")),
                 }
             };
-            let (token, _path, file_size) = request;
+            let (token, _path) = request;
             write_peer_message(
                 &mut stream,
                 &PeerMessage::TransferResponse {
                     token,
                     allowed: true,
                     reason: None,
-                    file_size,
+                    file_size: None,
                 },
             )
             .await

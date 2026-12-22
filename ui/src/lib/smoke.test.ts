@@ -193,6 +193,42 @@ describe('search smoke', () => {
       ),
     );
   });
+
+  it('groups results by user and reuses download and browse actions', async () => {
+    const user = userEvent.setup();
+    const handlers = makeSearchProps();
+    render(SearchView, {
+      props: {
+        searches: [searchTab],
+        genres: [{ id: 'jazz', label: 'Jazz' }],
+        active_id: 1,
+        busy: false,
+        error: null,
+        ...handlers,
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Grouped by user' }));
+    const group = screen.getByRole('button', { name: /alice/ });
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Music/Miles Davis/Blue in Green.flac')).toBeNull();
+
+    await user.click(group);
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    const path = await screen.findByText('Music/Miles Davis/Blue in Green.flac');
+    expect(path).toBeTruthy();
+    const score = screen.getByText('92');
+    expect(score.getAttribute('title')).toContain('Format/bitrate: 50/50');
+
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    expect(handlers.on_download).toHaveBeenCalledWith(
+      'alice',
+      'Music/Miles Davis/Blue in Green.flac',
+      5 * 1024 * 1024,
+    );
+    await user.click(screen.getByRole('button', { name: 'Browse user' }));
+    expect(handlers.on_browse).toHaveBeenCalledWith('alice');
+  });
 });
 
 describe('transfers smoke', () => {

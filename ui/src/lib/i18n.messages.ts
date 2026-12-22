@@ -1,10 +1,12 @@
 import { enErrors, frErrors } from './i18n.errors';
 import { enPhase4, frPhase4 } from './i18n.phase4';
 import { enPhase5, frPhase5 } from './i18n.phase5';
+import { enPhase6, frPhase6 } from './i18n.phase6';
 
 export const en = {
   ...enPhase4,
   ...enPhase5,
+  ...enPhase6,
   ...enErrors,
   appName: 'Crateseek',
   tagline: 'Soulseek, tuned for discovery',
@@ -204,6 +206,7 @@ export type TranslationKey = keyof typeof en;
 export const fr: Record<TranslationKey, string> = {
   ...frPhase4,
   ...frPhase5,
+  ...frPhase6,
   ...frErrors,
   appName: 'Crateseek',
   tagline: 'Soulseek, réglé pour la découverte',

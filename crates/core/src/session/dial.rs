@@ -1,7 +1,7 @@
 use super::*;
 use crate::peer::{dial_direct, dial_pierce};
 use crateseek_protocol::{DistributedMessage, FileTransferInit, ServerRequest};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(super) const FILE_DIAL_CONCURRENCY: usize = 8;
 
@@ -21,6 +21,11 @@ pub(super) enum DialEvent {
         username: String,
         token: u32,
         result: Result<TcpStream, String>,
+    },
+    FilePierce {
+        username: String,
+        server_token: u32,
+        result: Result<(TcpStream, u32), String>,
     },
     Parent {
         username: String,
@@ -117,6 +122,41 @@ impl Session {
         });
     }
 
+    pub(super) fn spawn_file_pierce_dial(
+        &mut self,
+        username: String,
+        server_token: u32,
+        socket: SocketAddr,
+    ) {
+        let tx = self.dial_tx.clone();
+        let connect_timeout = self.config.connect_timeout;
+        let io_timeout = self.config.io_timeout;
+        let semaphore = self.file_dial_semaphore.clone();
+        self.dial_tasks.spawn(async move {
+            let Ok(_permit) = semaphore.acquire_owned().await else {
+                return;
+            };
+            let result = async {
+                let mut stream = dial_pierce(socket, server_token, connect_timeout).await?;
+                let mut token_bytes = [0u8; 4];
+                timeout(io_timeout, stream.read_exact(&mut token_bytes))
+                    .await
+                    .map_err(|_| CoreError::Timeout("file init"))??;
+                let token = u32::from_le_bytes(token_bytes);
+                Ok::<_, CoreError>((stream, token))
+            }
+            .await
+            .map_err(|err| err.to_string());
+            let _ = tx
+                .send(DialEvent::FilePierce {
+                    username,
+                    server_token,
+                    result,
+                })
+                .await;
+        });
+    }
+
     pub(super) fn spawn_parent_dial(&mut self, username: String, socket: SocketAddr) {
         let key = (username.clone(), ConnectionType::Distributed);
         self.pending_dials.insert(key);
@@ -204,11 +244,29 @@ impl Session {
                     outgoing: true,
                     stream,
                 })),
-                Err(reason) => Ok(Some(SessionEvent::FileConnectionFailed {
+                Err(_) => self.fallback_file_indirect(username, token).await,
+            },
+            DialEvent::FilePierce {
+                username,
+                server_token,
+                result,
+            } => match result {
+                Ok((stream, token)) => Ok(Some(SessionEvent::FileConnection {
                     username,
                     token,
-                    reason,
+                    outgoing: false,
+                    stream,
                 })),
+                Err(_) => {
+                    let message = ServerRequest::CantConnectToPeer {
+                        username: username.clone(),
+                        token: server_token,
+                    };
+                    if let Err(err) = self.send_server(message).await {
+                        tracing::debug!(%err, username, "cant connect to peer send failed");
+                    }
+                    Ok(None)
+                }
             },
             DialEvent::Parent { username, result } => {
                 let key = (username.clone(), ConnectionType::Distributed);
@@ -282,6 +340,7 @@ impl Session {
                         username: username.clone(),
                         conn_type,
                         queued: std::mem::take(queued),
+                        file_token: None,
                     },
                 );
                 self.send_server(ServerRequest::ConnectToPeer {
@@ -293,5 +352,36 @@ impl Session {
                 Ok(None)
             }
         }
+    }
+
+    async fn fallback_file_indirect(
+        &mut self,
+        username: String,
+        token: u32,
+    ) -> Result<Option<SessionEvent>, CoreError> {
+        let server_token = self.allocate_token();
+        self.pending_indirect.insert(
+            server_token,
+            PendingIndirect {
+                username: username.clone(),
+                conn_type: ConnectionType::File,
+                queued: Vec::new(),
+                file_token: Some(token),
+            },
+        );
+        let message = ServerRequest::ConnectToPeer {
+            token: server_token,
+            username: username.clone(),
+            connection_type: ConnectionType::File,
+        };
+        if let Err(err) = self.send_server(message).await {
+            self.pending_indirect.remove(&server_token);
+            return Ok(Some(SessionEvent::FileConnectionFailed {
+                username,
+                token,
+                reason: err.to_string(),
+            }));
+        }
+        Ok(None)
     }
 }

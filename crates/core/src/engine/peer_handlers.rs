@@ -41,11 +41,11 @@ impl Engine {
                 direction,
                 token,
                 path,
-                file_size,
+                ..
             } => {
                 match direction {
                     ProtoDirection::Upload => {
-                        self.handle_incoming_transfer_request(&from, token, &path, file_size)
+                        self.handle_incoming_transfer_request(&from, token, &path)
                             .await?;
                     }
                     ProtoDirection::Download => {
@@ -182,7 +182,6 @@ impl Engine {
         username: &str,
         token: u32,
         path: &str,
-        file_size: Option<u64>,
     ) -> Result<(), CoreError> {
         let rows = self.transfers.list().await?;
         let found = rows.into_iter().rev().find(|record| {
@@ -233,7 +232,6 @@ impl Engine {
             }
             _ => {}
         }
-        let size = file_size.unwrap_or(record.size);
         self.transfers
             .update_state(
                 record.id,
@@ -249,7 +247,7 @@ impl Engine {
                 token,
                 allowed: true,
                 reason: None,
-                file_size: Some(size),
+                file_size: None,
             },
         )
         .await?;

@@ -4,8 +4,8 @@ use crateseek_core::{
 };
 use crateseek_mockslsk::{MockServer, MockServerConfig};
 use crateseek_protocol::{
-    ConnectionType, PeerInitMessage, PeerMessage, read_peer_message, write_peer_init,
-    write_peer_message,
+    ConnectionType, PeerInitMessage, PeerMessage, TransferDirection as PeerDirection,
+    read_peer_message, write_peer_init, write_peer_message,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -198,6 +198,75 @@ async fn upload_slots_queue_excess_and_start_when_slot_frees() {
     })
     .await;
     assert_eq!(records.len(), 2);
+}
+
+#[tokio::test]
+async fn accepted_download_response_omits_file_size() {
+    let temp = tempfile::tempdir().expect("temp");
+    let server = MockServer::start(MockServerConfig::new().with_user("alice", "secret"))
+        .await
+        .expect("server");
+    let settings = base_settings("alice", &temp.path().join("downloads"));
+    let mut engine = connected_engine(settings, &server).await;
+    let port = engine.listen_port().expect("port");
+    let mut peer = RawPeer::connect(port, "bob").await;
+    peer.send(&PeerMessage::QueueUpload {
+        path: "probe\\missing.bin".to_owned(),
+    })
+    .await;
+    let denied = wait_peer_message(&mut engine, &mut peer, |message| {
+        matches!(message, PeerMessage::UploadDenied { .. })
+    })
+    .await;
+    assert!(matches!(denied, PeerMessage::UploadDenied { .. }));
+
+    let path = "Music\\track.mp3";
+    let record = engine
+        .enqueue_download("bob", path, 1234)
+        .await
+        .expect("enqueue");
+    let queued = wait_peer_message(
+        &mut engine,
+        &mut peer,
+        |message| matches!(message, PeerMessage::QueueUpload { path: queued } if queued == path),
+    )
+    .await;
+    assert!(matches!(queued, PeerMessage::QueueUpload { .. }));
+
+    peer.send(&PeerMessage::TransferRequest {
+        direction: PeerDirection::Upload,
+        token: 42,
+        path: path.to_owned(),
+        file_size: Some(1234),
+    })
+    .await;
+    let reply = wait_peer_message(&mut engine, &mut peer, |message| {
+        matches!(message, PeerMessage::TransferResponse { token: 42, .. })
+    })
+    .await;
+    match reply {
+        PeerMessage::TransferResponse {
+            token,
+            allowed,
+            reason,
+            file_size,
+        } => {
+            assert_eq!(token, 42);
+            assert!(allowed);
+            assert_eq!(reason, None);
+            assert_eq!(file_size, None);
+        }
+        other => panic!("unexpected reply {other:?}"),
+    }
+    let records = wait_transfers(&mut engine, |records| {
+        records.iter().any(|item| {
+            item.id == record.id
+                && item.state == TransferState::Connecting
+                && item.token == Some(42)
+        })
+    })
+    .await;
+    assert_eq!(records.len(), 1);
 }
 
 #[tokio::test]

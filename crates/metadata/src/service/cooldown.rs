@@ -4,27 +4,41 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tracing::{debug, warn};
 
+const BACKOFF_MULTIPLIERS: [u32; 4] = [1, 2, 5, 15];
+
+#[derive(Clone, Copy)]
+struct Backoff {
+    until: Instant,
+    failures: usize,
+}
+
 pub(super) struct ProviderCooldown {
-    duration: Duration,
-    until: Mutex<HashMap<&'static str, Instant>>,
+    base: Duration,
+    cap: Duration,
+    state: Mutex<HashMap<&'static str, Backoff>>,
 }
 
 impl ProviderCooldown {
-    pub fn new(duration: Duration) -> Self {
+    pub fn new(base: Duration) -> Self {
+        let cap = base.saturating_mul(BACKOFF_MULTIPLIERS[BACKOFF_MULTIPLIERS.len() - 1]);
+        Self::with_cap(base, cap)
+    }
+
+    pub fn with_cap(base: Duration, cap: Duration) -> Self {
         Self {
-            duration,
-            until: Mutex::new(HashMap::new()),
+            base,
+            cap,
+            state: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn skip(&self, provider: &'static str) -> bool {
         let now = Instant::now();
-        let mut guard = self.lock();
-        let Some(until) = guard.get(provider).copied() else {
+        let guard = self.lock();
+        let Some(entry) = guard.get(provider) else {
             return false;
         };
-        if now >= until {
-            guard.remove(provider);
+        if now >= entry.until {
             return false;
         }
         debug!(provider, "metadata provider backed off; skipping");
@@ -37,19 +51,44 @@ impl ProviderCooldown {
 
     pub fn failure(&self, provider: &'static str, error: &MetadataError) {
         if !is_transient(error) {
-            warn!(provider, %error, "provider request failed");
+            debug!(provider, %error, "provider request failed");
             return;
         }
         let now = Instant::now();
         let mut guard = self.lock();
-        if let Some(until) = guard.get(provider).copied()
-            && now < until
+        if let Some(entry) = guard.get(provider)
+            && now < entry.until
         {
             debug!(provider, %error, "provider still backed off");
             return;
         }
-        guard.insert(provider, now + self.duration);
-        warn!(provider, %error, "provider unavailable; backing off");
+        let failures = guard
+            .get(provider)
+            .map_or(1, |entry| entry.failures.saturating_add(1));
+        let delay = self.delay_for(failures);
+        guard.insert(
+            provider,
+            Backoff {
+                until: now + delay,
+                failures,
+            },
+        );
+        warn!(
+            provider,
+            %error,
+            backoff_secs = delay.as_secs(),
+            failures,
+            "provider unavailable; backing off"
+        );
+    }
+
+    fn delay_for(&self, failures: usize) -> Duration {
+        let index = failures
+            .saturating_sub(1)
+            .min(BACKOFF_MULTIPLIERS.len() - 1);
+        self.base
+            .saturating_mul(BACKOFF_MULTIPLIERS[index])
+            .min(self.cap)
     }
 
     pub fn record<T>(&self, provider: &'static str, result: &Result<T, MetadataError>) {
@@ -63,8 +102,8 @@ impl ProviderCooldown {
         MetadataError::Cache(format!("provider {provider} unavailable; backing off"))
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<&'static str, Instant>> {
-        match self.until.lock() {
+    fn lock(&self) -> MutexGuard<'_, HashMap<&'static str, Backoff>> {
+        match self.state.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         }
@@ -83,6 +122,7 @@ fn is_transient(error: &MetadataError) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::ProviderCooldown;
     use crate::cache::DiskCache;
     use crate::error::MetadataError;
     use crate::http::HttpClient;
@@ -92,7 +132,7 @@ mod tests {
     use async_trait::async_trait;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     #[derive(Clone, Copy)]
     enum Failure {
@@ -283,8 +323,77 @@ mod tests {
         assert_eq!(bad.news_calls.load(Ordering::SeqCst), 2);
     }
 
+    fn failures(cooldown: &ProviderCooldown, provider: &'static str) -> usize {
+        cooldown
+            .lock()
+            .get(provider)
+            .map_or(0, |entry| entry.failures)
+    }
+
+    fn expire(cooldown: &ProviderCooldown, provider: &'static str) {
+        let mut guard = cooldown.lock();
+        if let Some(entry) = guard.get_mut(provider) {
+            entry.until = Instant::now() - Duration::from_secs(1);
+        }
+    }
+
     #[test]
     fn default_cooldown_is_sixty_seconds() {
         assert_eq!(MetadataService::PROVIDER_COOLDOWN, Duration::from_secs(60));
+        assert_eq!(
+            MetadataService::PROVIDER_COOLDOWN_CAP,
+            Duration::from_secs(15 * 60)
+        );
+    }
+
+    #[test]
+    fn backoff_schedule_escalates_to_cap() {
+        let cooldown = ProviderCooldown::new(MetadataService::PROVIDER_COOLDOWN);
+        let expected = [60, 120, 300, 900, 900, 900];
+        for (index, secs) in expected.into_iter().enumerate() {
+            assert_eq!(
+                cooldown.delay_for(index + 1),
+                Duration::from_secs(secs),
+                "failure {}",
+                index + 1
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_cap_and_custom_base_are_respected() {
+        let capped = ProviderCooldown::with_cap(Duration::from_secs(60), Duration::from_secs(120));
+        assert_eq!(capped.delay_for(1), Duration::from_secs(60));
+        assert_eq!(capped.delay_for(2), Duration::from_secs(120));
+        assert_eq!(capped.delay_for(3), Duration::from_secs(120));
+        let short = ProviderCooldown::new(Duration::from_millis(40));
+        assert_eq!(short.delay_for(1), Duration::from_millis(40));
+        assert_eq!(short.delay_for(2), Duration::from_millis(80));
+        assert_eq!(short.delay_for(3), Duration::from_millis(200));
+        assert_eq!(short.delay_for(4), Duration::from_millis(600));
+    }
+
+    #[test]
+    fn failure_escalates_and_success_resets() {
+        let cooldown = ProviderCooldown::new(Duration::from_secs(60));
+        let error = MetadataError::Timeout;
+        cooldown.failure("musicbrainz", &error);
+        assert!(cooldown.skip("musicbrainz"));
+        assert_eq!(failures(&cooldown, "musicbrainz"), 1);
+        expire(&cooldown, "musicbrainz");
+        assert!(!cooldown.skip("musicbrainz"));
+        cooldown.failure("musicbrainz", &error);
+        assert_eq!(failures(&cooldown, "musicbrainz"), 2);
+        expire(&cooldown, "musicbrainz");
+        cooldown.failure("musicbrainz", &error);
+        assert_eq!(failures(&cooldown, "musicbrainz"), 3);
+        assert!(cooldown.skip("musicbrainz"));
+        cooldown.failure("musicbrainz", &error);
+        assert_eq!(failures(&cooldown, "musicbrainz"), 3);
+        cooldown.success("musicbrainz");
+        assert!(!cooldown.skip("musicbrainz"));
+        assert_eq!(failures(&cooldown, "musicbrainz"), 0);
+        cooldown.failure("musicbrainz", &error);
+        assert_eq!(failures(&cooldown, "musicbrainz"), 1);
     }
 }

@@ -287,10 +287,10 @@ async fn file_requests_resolve_full_virtual_path() {
     .expect("init");
 
     for (path, expected) in [
-        ("Music\\Album\\track.mp3", Some(4242)),
-        ("Music/Album/track.mp3", Some(4242)),
-        ("track.mp3", None),
-        ("../Music/Album/track.mp3", None),
+        ("Music\\Album\\track.mp3", true),
+        ("Music/Album/track.mp3", true),
+        ("track.mp3", false),
+        ("../Music/Album/track.mp3", false),
     ] {
         write_peer_message(
             &mut stream,
@@ -309,10 +309,16 @@ async fn file_requests_resolve_full_virtual_path() {
             .expect("message");
         match reply {
             PeerMessage::TransferResponse {
-                allowed, file_size, ..
+                allowed,
+                reason,
+                file_size,
+                ..
             } => {
-                assert!(allowed);
-                assert_eq!(file_size, expected, "path {path}");
+                assert_eq!(allowed, expected, "path {path}");
+                assert_eq!(file_size, None, "path {path}");
+                if !expected {
+                    assert!(reason.is_some(), "path {path}");
+                }
             }
             other => panic!("unexpected reply: {other:?}"),
         }

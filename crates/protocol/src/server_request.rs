@@ -63,6 +63,10 @@ pub enum ServerRequest {
     },
     HaveNoParent(bool),
     AcceptChildren(bool),
+    CantConnectToPeer {
+        token: u32,
+        username: String,
+    },
     BranchLevel(i32),
     BranchRoot(String),
 }
@@ -120,6 +124,11 @@ impl ServerRequest {
                 w.write_u32(100);
                 w.write_bool(*accept);
             }
+            Self::CantConnectToPeer { token, username } => {
+                w.write_u32(1001);
+                w.write_u32(*token);
+                w.write_string(username)?;
+            }
             Self::BranchLevel(level) => {
                 w.write_u32(126);
                 w.write_i32(*level);
@@ -171,6 +180,10 @@ impl ServerRequest {
             }),
             71 => Ok(Self::HaveNoParent(r.read_bool()?)),
             100 => Ok(Self::AcceptChildren(r.read_bool()?)),
+            1001 => Ok(Self::CantConnectToPeer {
+                token: r.read_u32()?,
+                username: r.read_string()?,
+            }),
             126 => Ok(Self::BranchLevel(r.read_i32()?)),
             127 => Ok(Self::BranchRoot(r.read_string()?)),
             other => Err(ProtocolError::UnknownCode { kind, code: other }),

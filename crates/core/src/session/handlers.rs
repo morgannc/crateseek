@@ -1,7 +1,9 @@
 use super::*;
-use crateseek_protocol::{ConnectToPeerResponse, ParentCandidate, PeerInitMessage, ServerResponse};
+use crateseek_protocol::{
+    ConnectToPeerResponse, FileTransferInit, ParentCandidate, PeerInitMessage, ServerResponse,
+};
 use std::net::{IpAddr, SocketAddr};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
 impl Session {
@@ -62,7 +64,34 @@ impl Session {
                     return Ok(None);
                 };
                 if pending.conn_type == ConnectionType::File {
-                    return Ok(None);
+                    let Some(file_token) = pending.file_token else {
+                        return Ok(None);
+                    };
+                    let mut stream = stream;
+                    let init = FileTransferInit { token: file_token }.encode();
+                    let write = timeout(self.config.io_timeout, async {
+                        stream.write_all(&init).await?;
+                        stream.flush().await
+                    })
+                    .await;
+                    return match write {
+                        Ok(Ok(())) => Ok(Some(SessionEvent::FileConnection {
+                            username: pending.username,
+                            token: file_token,
+                            outgoing: true,
+                            stream,
+                        })),
+                        Ok(Err(err)) => Ok(Some(SessionEvent::FileConnectionFailed {
+                            username: pending.username,
+                            token: file_token,
+                            reason: err.to_string(),
+                        })),
+                        Err(_) => Ok(Some(SessionEvent::FileConnectionFailed {
+                            username: pending.username,
+                            token: file_token,
+                            reason: "file init timeout".to_owned(),
+                        })),
+                    };
                 }
                 let key = (pending.username.clone(), pending.conn_type);
                 self.register_peer(pending.username.clone(), pending.conn_type, stream);
@@ -112,7 +141,7 @@ impl Session {
                 }
                 Ok(None)
             }
-            ServerResponse::ConnectToPeer(conn) => self.handle_connect_to_peer(conn),
+            ServerResponse::ConnectToPeer(conn) => self.handle_connect_to_peer(conn).await,
             ServerResponse::SearchRequest {
                 username,
                 token,
@@ -147,6 +176,16 @@ impl Session {
                 let Some(pending) = self.pending_indirect.remove(&token) else {
                     return Ok(None);
                 };
+                if pending.conn_type == ConnectionType::File {
+                    let Some(file_token) = pending.file_token else {
+                        return Ok(None);
+                    };
+                    return Ok(Some(SessionEvent::FileConnectionFailed {
+                        username: pending.username,
+                        token: file_token,
+                        reason: "peer could not connect".to_owned(),
+                    }));
+                }
                 Ok(Some(SessionEvent::PeerConnectFailed {
                     username: pending.username,
                 }))
@@ -156,17 +195,27 @@ impl Session {
         }
     }
 
-    pub(super) fn handle_connect_to_peer(
+    pub(super) async fn handle_connect_to_peer(
         &mut self,
         conn: ConnectToPeerResponse,
     ) -> Result<Option<SessionEvent>, CoreError> {
-        if conn.connection_type == ConnectionType::File {
-            return Ok(None);
-        }
         let Ok(port) = u16::try_from(conn.port) else {
+            if conn.connection_type == ConnectionType::File {
+                let message = ServerRequest::CantConnectToPeer {
+                    username: conn.username.clone(),
+                    token: conn.token,
+                };
+                if let Err(err) = self.send_server(message).await {
+                    tracing::debug!(%err, username = %conn.username, "cant connect send failed");
+                }
+            }
             return Ok(None);
         };
         let socket = SocketAddr::new(IpAddr::V4(conn.ip), port);
+        if conn.connection_type == ConnectionType::File {
+            self.spawn_file_pierce_dial(conn.username, conn.token, socket);
+            return Ok(None);
+        }
         let key = (conn.username.clone(), conn.connection_type);
         if !self.pending_dials.contains(&key) {
             self.spawn_pierce_dial(conn.username, conn.connection_type, socket, conn.token);

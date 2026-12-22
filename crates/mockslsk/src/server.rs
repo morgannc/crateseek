@@ -25,6 +25,7 @@ struct ServerState {
     peers: HashMap<String, PeerRegistration>,
     connected: HashMap<String, mpsc::Sender<ServerResponse>>,
     next_token: u32,
+    received: Vec<ServerRequest>,
 }
 
 pub struct MockServer {
@@ -41,6 +42,7 @@ impl MockServer {
             peers: HashMap::new(),
             connected: HashMap::new(),
             next_token: 1000,
+            received: Vec::new(),
         }));
         let accept_state = state.clone();
         tokio::spawn(async move {
@@ -59,6 +61,10 @@ impl MockServer {
 
     pub fn addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    pub fn received_requests(&self) -> Vec<ServerRequest> {
+        lock_state(&self.state).received.clone()
     }
 
     pub fn register_peer(&self, peer: &MockPeer) {
@@ -146,6 +152,12 @@ async fn handle_client(stream: TcpStream, peer_addr: SocketAddr, state: Arc<Mute
             Ok(Some(request)) => request,
             _ => break,
         };
+        if matches!(
+            request,
+            ServerRequest::ConnectToPeer { .. } | ServerRequest::CantConnectToPeer { .. }
+        ) {
+            lock_state(&state).received.push(request.clone());
+        }
         match request {
             ServerRequest::Login(login) => {
                 let config = lock_state(&state).config.clone();
@@ -336,6 +348,7 @@ async fn handle_client(stream: TcpStream, peer_addr: SocketAddr, state: Arc<Mute
             }
             ServerRequest::UserSearch { .. }
             | ServerRequest::AcceptChildren(_)
+            | ServerRequest::CantConnectToPeer { .. }
             | ServerRequest::BranchLevel(_)
             | ServerRequest::BranchRoot(_) => {}
         }

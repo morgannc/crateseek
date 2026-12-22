@@ -282,13 +282,19 @@ fn responses_for(config: &MockPeerConfig, message: &PeerMessage) -> Vec<PeerMess
                         reason: Some(reason.clone()),
                         file_size: None,
                     }]
-                } else {
-                    let file_size = find_file(config, path).map(|file| file.size);
+                } else if find_file(config, path).is_some() {
                     vec![PeerMessage::TransferResponse {
                         token: *token,
                         allowed: true,
                         reason: None,
-                        file_size,
+                        file_size: None,
+                    }]
+                } else {
+                    vec![PeerMessage::TransferResponse {
+                        token: *token,
+                        allowed: false,
+                        reason: Some("File not shared.".to_owned()),
+                        file_size: None,
                     }]
                 }
             }

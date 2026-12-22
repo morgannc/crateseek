@@ -77,6 +77,7 @@ impl MetadataService {
     }
 
     pub const PROVIDER_COOLDOWN: Duration = Duration::from_secs(60);
+    pub const PROVIDER_COOLDOWN_CAP: Duration = Duration::from_secs(15 * 60);
 
     pub fn with_provider_cooldown(mut self, cooldown: Duration) -> Self {
         self.cooldown = ProviderCooldown::new(cooldown);

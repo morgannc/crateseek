@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import {
     resolveGenre,
@@ -12,9 +12,12 @@
   import { formatBitrate, formatBytes, formatDuration, formatDateTime } from '../format';
   import { GenreQueue, matchesGenreFilter } from '../genre-queue';
   import { genreLabel, genreOptions } from '../genres';
-  import { parseMinScore, scoreTooltip } from '../phase5';
+  import { scoreTooltip } from '../phase5';
+  import { filterSearchRows, groupByUser } from '../group-search';
   import type { TableAction, TableColumn, TableRow } from '../table';
   import VirtualTable from '../components/VirtualTable.svelte';
+  import SearchForm from '../components/SearchForm.svelte';
+  import SearchGroupedView from '../components/SearchGroupedView.svelte';
 
   let {
     searches,
@@ -42,17 +45,8 @@
     on_browse: (username: string) => Promise<void>;
   } = $props();
 
-  let text = $state(untrack(() => prefill));
-  $effect(() => { text = prefill; });
-  let excluded = $state('');
-  let format = $state('');
-  let minBitrate = $state('');
-  let minSize = $state('');
-  let maxSize = $state('');
-  let freeSlot = $state(false);
-  let minScore = $state('');
   let genreFilter = $state('all');
-  let formError = $state<string | null>(null);
+  let viewMode = $state<'flat' | 'grouped'>('flat');
 
   const resolvedGenres = new SvelteMap<string, string>();
   const genreQueue = new GenreQueue({
@@ -111,6 +105,9 @@
     return result;
   });
 
+  let filteredRows = $derived(filterSearchRows(rows, activeTab?.filters ?? null));
+  let groups = $derived(groupByUser(filteredRows));
+
   const INITIAL_BATCH = 24;
 
   function enqueueRows(list: TableRow[], limit = Infinity, prioritize = false): void {
@@ -128,66 +125,33 @@
   }
 
   $effect(() => {
-    enqueueRows(rows, INITIAL_BATCH);
+    enqueueRows(filteredRows, INITIAL_BATCH);
   });
+
+  function downloadResult(item: SearchResultDto): void {
+    void on_download(item.username, item.path, item.size);
+  }
+
+  function browseResult(item: SearchResultDto): void {
+    void on_browse(item.username);
+  }
 
   let actions = $derived<TableAction[]>([
     {
       label: t('download'),
       action: (row) => {
-        const item = row.raw as SearchTabDto['results'][number] | undefined;
-        if (item) void on_download(item.username, item.path, item.size);
+        const item = row.raw as SearchResultDto | undefined;
+        if (item) downloadResult(item);
       },
     },
     {
       label: t('browseUser'),
       action: (row) => {
-        const item = row.raw as SearchTabDto['results'][number] | undefined;
-        if (item) void on_browse(item.username);
+        const item = row.raw as SearchResultDto | undefined;
+        if (item) browseResult(item);
       },
     },
   ]);
-
-  function parseOptionalNumber(value: string): number | null {
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-  }
-
-  function optionalText(value: string): string | null {
-    const trimmed = value.trim();
-    return trimmed ? trimmed : null;
-  }
-
-  function toMegabytes(value: string): number | null {
-    const parsed = parseOptionalNumber(value);
-    return parsed === null ? null : Math.round(parsed * 1024 * 1024);
-  }
-
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
-    if (!text.trim()) return;
-    const parsedScore = parseMinScore(minScore);
-    if (!parsedScore.valid) {
-      formError = t('searchMinScoreInvalid');
-      return;
-    }
-    formError = null;
-    await on_start({
-      text: text.trim(),
-      excluded_words: excluded
-        .split(/[,;\n]/)
-        .map((word) => word.trim())
-        .filter(Boolean),
-      format: optionalText(format),
-      min_bitrate: parseOptionalNumber(minBitrate),
-      min_size: toMegabytes(minSize),
-      max_size: toMegabytes(maxSize),
-      free_slot_only: freeSlot,
-      min_score: parsedScore.value,
-    });
-  }
 </script>
 
 <section class="view">
@@ -201,51 +165,7 @@
     {/if}
   </header>
 
-  <form class="search-form" onsubmit={submit}>
-    <label class="field grow">
-      <span>{t('searchText')}</span>
-      <input
-        type="search"
-        bind:value={text}
-        placeholder={t('searchTextPlaceholder')}
-        autocomplete="off"
-        required
-      />
-    </label>
-    <label class="field">
-      <span>{t('searchExcluded')}</span>
-      <input type="text" bind:value={excluded} placeholder={t('searchExcludedPlaceholder')} />
-    </label>
-    <label class="field narrow">
-      <span>{t('searchFormat')}</span>
-      <input type="text" bind:value={format} placeholder={t('searchFormatPlaceholder')} />
-    </label>
-    <label class="field tiny">
-      <span>{t('searchMinBitrate')}</span>
-      <input type="number" min="0" bind:value={minBitrate} />
-    </label>
-    <label class="field tiny">
-      <span>{t('searchMinSize')}</span>
-      <input type="number" min="0" bind:value={minSize} />
-    </label>
-    <label class="field tiny">
-      <span>{t('searchMaxSize')}</span>
-      <input type="number" min="0" bind:value={maxSize} />
-    </label>
-    <label class="field tiny">
-      <span>{t('searchMinScore')}</span>
-      <input type="number" min="0" max="100" step="1" bind:value={minScore} />
-    </label>
-    <label class="check">
-      <input type="checkbox" bind:checked={freeSlot} />
-      <span>{t('searchFreeSlot')}</span>
-    </label>
-    <button class="primary" type="submit" disabled={busy} aria-busy={busy}>{t('searchSubmit')}</button>
-  </form>
-
-  {#if formError || error}
-    <div class="banner error" role="alert">{formError ?? error}</div>
-  {/if}
+  <SearchForm {prefill} {busy} {error} {on_start} />
 
   <div class="tabs-row" role="tablist" aria-label={t('searchHistory')}>
     {#if searches.length === 0}
@@ -287,6 +207,24 @@
         {/each}
       </select>
     </label>
+    <div class="view-toggle" role="group" aria-label={t('searchViewMode')}>
+      <button
+        type="button"
+        class={viewMode === 'flat' ? 'active' : ''}
+        aria-pressed={viewMode === 'flat'}
+        onclick={() => (viewMode = 'flat')}
+      >
+        {t('searchViewFlat')}
+      </button>
+      <button
+        type="button"
+        class={viewMode === 'grouped' ? 'active' : ''}
+        aria-pressed={viewMode === 'grouped'}
+        onclick={() => (viewMode = 'grouped')}
+      >
+        {t('searchViewGrouped')}
+      </button>
+    </div>
   </div>
 
   <div class="table-panel">
@@ -295,10 +233,10 @@
         <strong>{t('searchNoTabs')}</strong>
         <p>{t('searchNoTabsHint')}</p>
       </div>
-    {:else}
+    {:else if viewMode === 'flat'}
       <VirtualTable
         {columns}
-        {rows}
+        rows={filteredRows}
         {actions}
         label={t('searchTitle')}
         loading={busy}
@@ -306,46 +244,60 @@
         empty_hint={activeTab.stopped ? '' : t('searchNoResultsHint')}
         on_visible_rows={onVisibleRows}
         on_activate={(row) => {
-          const item = row.raw as SearchTabDto['results'][number] | undefined;
-          if (item) void on_download(item.username, item.path, item.size);
+          const item = row.raw as SearchResultDto | undefined;
+          if (item) downloadResult(item);
         }}
+      />
+    {:else}
+      <SearchGroupedView
+        {groups}
+        tab_id={activeTab.id}
+        {busy}
+        empty_title={activeTab.stopped ? t('searchHistoryEmpty') : t('searchNoResults')}
+        empty_hint={activeTab.stopped ? '' : t('searchNoResultsHint')}
+        on_download={downloadResult}
+        on_browse={browseResult}
       />
     {/if}
   </div>
 </section>
 
 <style>
-  .search-form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.7rem;
-    padding: 0.9rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-  }
   .field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 7rem; }
-  .field.grow { flex: 2 1 18rem; }
-  .field.narrow { width: 7rem; }
-  .field.tiny { width: 6.2rem; }
   .field span {
     font: 600 0.65rem/1.2 var(--font-body);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--muted);
   }
-  .check {
+  .genre-bar { display: flex; align-items: flex-end; gap: 0.7rem; flex-wrap: wrap; }
+  .view-toggle {
     display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.8rem;
-    color: var(--text);
-    padding-bottom: 0.55rem;
-    cursor: pointer;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    padding: 0.15rem;
+    gap: 0.15rem;
   }
-  .check input { accent-color: var(--accent); width: 0.95rem; height: 0.95rem; }
-  .genre-bar { display: flex; align-items: flex-end; gap: 0.7rem; }
+  .view-toggle button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 0.4rem 0.75rem;
+    font: 500 0.78rem/1.2 var(--font-body);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .view-toggle button:hover,
+  .view-toggle button:focus-visible { color: var(--text); }
+  .view-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .view-toggle button.active {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
   .tabs-row {
     display: flex;
     align-items: center;

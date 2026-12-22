@@ -39,6 +39,21 @@ fn cant_connect_to_peer_decodes_token_only() {
 }
 
 #[test]
+fn cant_connect_to_peer_request_encodes_token_and_username() {
+    let msg = ServerRequest::CantConnectToPeer {
+        token: 0x1122_3344,
+        username: "bob".to_owned(),
+    };
+    let encoded = msg.encode().expect("encode");
+    let mut expected = 1001u32.to_le_bytes().to_vec();
+    expected.extend_from_slice(&0x1122_3344u32.to_le_bytes());
+    expected.extend_from_slice(&3u32.to_le_bytes());
+    expected.extend_from_slice(b"bob");
+    assert_eq!(encoded, expected);
+    assert_eq!(ServerRequest::decode(&encoded).expect("decode"), msg);
+}
+
+#[test]
 fn roundtrip_peer_messages() {
     for msg in peer_messages() {
         let encoded = msg.encode().expect("encode");

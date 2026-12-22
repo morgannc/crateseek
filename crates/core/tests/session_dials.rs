@@ -209,9 +209,13 @@ async fn direct_peer_dial_connects_and_flushes_queued_messages() {
 
 #[tokio::test]
 async fn file_dial_reports_connection_and_failure() {
-    let server = MockServer::start(MockServerConfig::new().with_user("alice", "secret"))
-        .await
-        .expect("server");
+    let server = MockServer::start(
+        MockServerConfig::new()
+            .with_user("alice", "secret")
+            .with_connect_failure(),
+    )
+    .await
+    .expect("server");
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
     let addr = listener.local_addr().expect("addr");
     let peer_task = tokio::spawn(async move {

@@ -47,6 +47,10 @@ pub fn server_requests() -> Vec<ServerRequest> {
         },
         ServerRequest::HaveNoParent(true),
         ServerRequest::AcceptChildren(false),
+        ServerRequest::CantConnectToPeer {
+            token: 13,
+            username: "bob".to_owned(),
+        },
         ServerRequest::BranchLevel(3),
         ServerRequest::BranchRoot("root".to_owned()),
     ]
