@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-labelledby="title desc">
+  <title id="title">Crateseek Library and playlists placeholder</title>
+  <desc id="desc">Placeholder illustration for the Library and playlists view to be replaced with a real screenshot.</desc>
+  <rect width="1280" height="800" fill="#0f1115"/>
+  <rect x="0" y="0" width="220" height="800" fill="#151922"/>
+  <rect x="24" y="36" width="120" height="18" rx="4" fill="#5eead4"/>
+  <rect x="24" y="92" width="160" height="14" rx="4" fill="#242b39"/>
+  <rect x="24" y="128" width="128" height="14" rx="4" fill="#242b39"/>
+  <rect x="24" y="164" width="148" height="14" rx="4" fill="#242b39"/>
+  <rect x="24" y="200" width="112" height="14" rx="4" fill="#3a4356"/>
+  <rect x="220" y="0" width="1060" height="72" fill="#12161f"/>
+  <text x="264" y="46" fill="#e5e7eb" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="26" font-weight="600">Library and Playlists</text>
+  <rect x="264" y="100" width="976" height="52" rx="8" fill="#18202c"/>
+  <rect x="288" y="120" width="220" height="12" rx="3" fill="#64748b"/>
+  <rect x="640" y="120" width="140" height="12" rx="3" fill="#475569"/>
+  <rect x="820" y="120" width="100" height="12" rx="3" fill="#475569"/>
+  <rect x="960" y="120" width="160" height="12" rx="3" fill="#475569"/>
+  <g fill="#1a202c">
+    <rect x="264" y="168" width="976" height="52" rx="6"/>
+    <rect x="264" y="232" width="976" height="52" rx="6"/>
+    <rect x="264" y="296" width="976" height="52" rx="6"/>
+    <rect x="264" y="360" width="976" height="52" rx="6"/>
+    <rect x="264" y="424" width="976" height="52" rx="6"/>
+    <rect x="264" y="488" width="976" height="52" rx="6"/>
+  </g>
+  <g fill="#3b4a63">
+    <rect x="288" y="188" width="240" height="12" rx="3"/>
+    <rect x="288" y="252" width="300" height="12" rx="3"/>
+    <rect x="288" y="316" width="210" height="12" rx="3"/>
+    <rect x="288" y="380" width="280" height="12" rx="3"/>
+    <rect x="288" y="444" width="250" height="12" rx="3"/>
+    <rect x="288" y="508" width="270" height="12" rx="3"/>
+  </g>
+  <g fill="#5eead4" opacity="0.75">
+    <rect x="1120" y="186" width="72" height="16" rx="8"/>
+    <rect x="1120" y="250" width="72" height="16" rx="8"/>
+    <rect x="1120" y="314" width="72" height="16" rx="8"/>
+    <rect x="1120" y="378" width="72" height="16" rx="8"/>
+    <rect x="1120" y="442" width="72" height="16" rx="8"/>
+    <rect x="1120" y="506" width="72" height="16" rx="8"/>
+  </g>
+  <rect x="264" y="568" width="976" height="100" rx="10" fill="#141b26" stroke="#243044"/>
+  <text x="292" y="606" fill="#cbd5e1" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="600">Playlist panel</text>
+  <rect x="292" y="624" width="420" height="12" rx="3" fill="#334155"/>
+  <rect x="292" y="644" width="300" height="12" rx="3" fill="#243044"/>
+  <rect x="1030" y="604" width="172" height="36" rx="8" fill="#5eead4"/>
+  <text x="1086" y="628" fill="#0f1115" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Play</text>
+  <rect x="0" y="752" width="1280" height="48" fill="#12161f"/>
+  <text x="264" y="782" fill="#94a3b8" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">Placeholder image - replace with a real Library/Playlists screenshot</text>
+  <text x="1020" y="782" fill="#5eead4" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">Crateseek</text>
+</svg>

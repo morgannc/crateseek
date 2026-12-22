@@ -239,19 +239,20 @@
         type="button"
         class="ghost"
         disabled={!selectedFile || editBusy}
+        aria-busy={editBusy}
         onclick={() => {
           if (selectedFile) openEdit(selectedFile);
         }}
       >
         {t('libraryEditAnalysis')}
       </button>
-      <button type="button" class="ghost" disabled={scanning} onclick={() => void rescan()}>
+      <button type="button" class="ghost" disabled={scanning} aria-busy={scanning} onclick={() => void rescan()}>
         {scanning ? t('loading') : t('libraryRescan')}
       </button>
     </div>
   </header>
 
-  <div class="analysis-bar">
+  <div class="analysis-bar" aria-live="polite">
     <span class="count-pill">{t('libraryAnalysisPending', { count: status?.pending ?? 0 })}</span>
     {#if status?.canceled}
       <span class="muted small">{t('libraryAnalysisCanceled')}</span>
@@ -261,6 +262,7 @@
         type="button"
         class="ghost tiny"
         disabled={statusBusy}
+        aria-busy={statusBusy}
         onclick={() => void toggleAnalysis()}
       >
         {statusBusy
@@ -294,6 +296,7 @@
       {columns}
       {rows}
       {actions}
+      label={t('libraryTitle')}
       selected_id={selectedId}
       on_select={(row) => (selectedId = row.id)}
       loading={loading || scanning}

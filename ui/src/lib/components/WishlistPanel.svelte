@@ -74,7 +74,7 @@
     </label>
     <label class="field">
       <span>{t('wishlistCoverProvider')}</span>
-      <input type="text" bind:value={coverProvider} placeholder="deezer, itunes…" />
+      <input type="text" bind:value={coverProvider} placeholder={t('wishlistCoverProviderPlaceholder')} />
     </label>
     <label class="field">
       <span>{t('wishlistCoverReleaseId')}</span>
@@ -85,7 +85,7 @@
       <input type="text" bind:value={note} />
     </label>
     <div class="form-actions">
-      <button type="submit" class="primary" disabled={busy}>
+      <button type="submit" class="primary" disabled={busy} aria-busy={busy}>
         {busy ? t('loading') : t('wishlistAdd')}
       </button>
     </div>

@@ -248,7 +248,7 @@
       <span>{t('playlistLoading')}</span>
     </div>
   {:else if loadError && playlists.length === 0}
-    <div class="state">
+    <div class="state" role="alert">
       <strong>{t('playlistLoadError')}</strong>
       <p>{loadError}</p>
       <button type="button" class="ghost" onclick={() => void load()}>{t('retry')}</button>

@@ -124,7 +124,7 @@
 </script>
 
 <footer class="status-bar">
-  <div class="player" aria-label={track_label || t('playerIdle')}>
+  <div class="player" role="group" aria-label={track_label || t('playerIdle')} aria-busy={busy}>
     <button
       type="button"
       class="player-btn"
@@ -170,7 +170,7 @@
     </button>
 
     <div class="player-info">
-      <div class="player-track">
+      <div class="player-track" aria-live="polite">
         <span class={track_label ? 'player-label active' : 'player-label'}>
           {track_label || t('playerIdle')}
         </span>
@@ -186,6 +186,7 @@
           type="range"
           class="player-seek"
           aria-label={t('playerSeek')}
+          aria-valuetext={`${formatPlayerTime(position)} / ${formatPlayerTime(duration_ms)}`}
           min="0"
           max={duration_ms ?? 0}
           step="1000"
@@ -204,6 +205,7 @@
       type="range"
       class="player-volume"
       aria-label={t('playerVolume')}
+      aria-valuetext={`${Math.round(volume * 100)}%`}
       min="0"
       max="1"
       step="0.01"
@@ -230,7 +232,7 @@
     <div class="tuner" class:live={connected} aria-hidden="true">
       <span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
-    <span class="conn-state" class:online={connected}>
+    <span class="conn-state" class:online={connected} role="status" aria-live="polite">
       <span class="conn-dot" aria-hidden="true"></span>
       {connected ? t('connected') : t('disconnected')}
     </span>

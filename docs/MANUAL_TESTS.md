@@ -57,7 +57,7 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] Follow a MusicBrainz artist and label by MBID, a Deezer/iTunes artist ID; confirm label is only allowed for MusicBrainz; first check adds back catalogue without notifications, a second check with a new fixture release shows a new badge and OS notification (if desktop notifications are available); reload and confirm dedupe.
 - [ ] With a provider preview available (News item / Deezer or iTunes release), click Play preview: audio streams from Rust, stops at 30 s, and the button is absent when no preview exists.
 - [ ] Player queue: play playlist, pause/resume, next/previous, seek, volume; confirm state/position update in the bottom bar and errors show without crashing (headless/no audio device case reports error).
-- [ ] Media keys: not wired in this phase (expected no global media-key response).
+- [ ] Media keys: not wired (expected no global media-key response).
 
 ## Quality score, BPM and key
 - [ ] Run a search and hover/read the score tooltip: confirm the heuristic disclaimer, format/bitrate, consistency, availability components and any inconsistency warning.
@@ -76,8 +76,56 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] Window width 800px and mobile-ish narrow layout remain usable.
 - [ ] System `prefers-reduced-motion` disables pulsing/tuner animations.
 
-## Known intentional limits at this phase
-- Playlists+Wishlist, Following, playback, quality score and BPM/key analysis are implemented; media keys are not wired. News uses public metadata APIs and user feeds without a built-in feed subscription list. Previews are capped at 30 s and buffered/cached in Rust. BPM/key accuracy verified on synthetic material only; background analysis is cooperatively low priority (single throttled worker, no OS nice level).
+## Release readiness (0.1.0)
+
+### Clean clone build
+- Verified during 0.1.0 gate preparation on a fresh working-tree copy (no target/node_modules): `npm ci`, `npm run check`, `npm test`, `npm run build`, and fresh `cargo check --workspace --all-targets` succeeded. Actual `npm run tauri dev` window launch and full release profile build remain to check on a target OS.
+- [ ] Clone into a fresh directory and follow `README.md` only: install prerequisites (Rust stable with MSRV 1.94, Node 24/npm, Linux Tauri packages including `patchelf`, `cargo-deny`).
+- [ ] `npm ci` succeeds from the lockfile, then `npm run tauri dev` launches the app (first compile included).
+- [ ] `npm run build` succeeds; `npm run tauri build` produces a host binary.
+- [ ] Full gate passes: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo deny check`, `npm run check`, `npm test`, `npm run build`.
+- [ ] No README command needs undocumented tools or manual patches.
+
+### Launch and log hygiene
+- [ ] Launch a fresh build (release profile if possible): wizard appears, saving settings works, app reopens with the same settings, no panic or blank window; console/terminal shows no unredacted secrets.
+- [ ] Trigger the app's log/diagnostic export after connecting, searching, downloading and saving settings. Open the exported file and confirm it contains no passwords, keyring secrets, tokens, absolute personal/home paths, personal account data or private share paths. If the build has no log export control, record it as a release blocker.
+- [ ] Confirm no telemetry/analytics calls occur beyond Soulseek, configured metadata providers/feeds and user-requested external links.
+
+### Accessibility and keyboard/screen reader
+- [ ] Keyboard-only pass through wizard, sidebar, search form, table headers/rows, context menus, playlist/wishlist/follow controls, player and settings; focus is always visible and never trapped.
+- [ ] Screen reader pass (Orca on Linux, NVDA on Windows or VoiceOver on macOS): landmarks/navigation are announced, form fields have labels, table headers/rows are readable, buttons/links have names, status/error banners use appropriate live/alert roles, icon-only controls have accessible names.
+- [ ] Color contrast is legible in dark and light themes; focus rings are visible in both.
+- [ ] `prefers-reduced-motion` disables pulsing/tuner/transition motion; window remains usable at 800 px width.
+
+### Internationalization (EN/FR)
+- [ ] Switch English ↔ French in Settings; every visible label, button, placeholder, empty/loading/error state, wizard, dialog (playlist export, track analysis, settings) and notification updates without reload.
+- [ ] Relaunch preserves the chosen locale; no hardcoded English remains in the French UI and no missing-key fallback is visible.
+- [ ] Error codes/messages remain understandable in both languages and do not expose internal paths or secrets.
+
+### UI smoke (search, download, play)
+- [ ] Connect with a dedicated account; search returns results; filters and score column work.
+- [ ] Download a result to completion with matching checksum; pause/resume/cancel work.
+- [ ] Add a local audio file to a playlist and play it; pause/resume/next/previous/seek/volume work; preview plays and stops at 30 s.
+- [ ] News loads or shows its offline/empty state with Retry; Browse and Library views render their empty/loaded states without errors.
+
+### OS packaging artifacts
+- Locally verified: debug `.deb` bundle built on this Linux host (`npm run tauri build -- --debug --bundles deb`, artifact `Crateseek_0.1.0_amd64.deb`). Install/launch of that artifact and all other formats remain manual checks.
+- [ ] Linux: build `npm run tauri build -- --bundles deb,appimage`; install/run the `.deb` (or extract it) and run the AppImage after `chmod +x`; both launch to the wizard/Search and pass the smoke check.
+- [ ] Windows: build `npm run tauri build -- --bundles msi,nsis`; install both `.msi` and NSIS `.exe` on a clean profile; app launches and connects. Document any SmartScreen warning.
+- [ ] macOS: build `npm run tauri build -- --bundles dmg`; mount the DMG, drag the app, launch (document Gatekeeper unsigned prompt), and run the smoke check.
+- [ ] Record artifact filenames/versions and whether signing/notarization is absent (expected: unsigned).
+
+### License and secret scan
+- [ ] `cargo deny check` passes (licenses/advisories/bans/sources); new dependencies are compatible with GPL-3.0-or-later and no AGPL code is present.
+- [ ] Repository scan for tracked secrets/personal paths finds none (passwords, private keys, tokens, `.env`, absolute home or user-profile paths, personal email addresses).
+- [ ] `LICENSE` is GPL-3.0-or-later, README/CHANGELOG/package metadata agree, and third-party/provider notices are present.
+- [ ] Release workflow contains no publishing credentials/tokens and uploads unsigned artifacts only.
+
+## Known limits for 0.1.0
+- Release packages are unsigned and unnotarized (AppImage/deb, msi/nsis, dmg); the release workflow uploads artifacts only and does not publish a GitHub Release.
+- Media keys are not wired.
+- BPM/key local analysis accuracy is verified on synthetic clicks and generated chords only; real electronic/acoustic/live music accuracy is unverified and half/double tempo choices may need manual correction. The background analysis is cooperatively low priority (single sequential throttled worker, first 90 s of audio, no OS nice level).
 - Stored search result rows are not persisted across restarts; only search history metadata is kept.
 - UPnP port mapping is not implemented; open the configured listen port manually if needed.
 - Upload queue fairness is first-in-first-out by queue order.
+- News uses public metadata APIs and user feeds without a built-in feed subscription list; previews are capped at 30 s and buffered/cached in Rust.

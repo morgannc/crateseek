@@ -12,6 +12,7 @@
     error = null,
     empty_title = '',
     empty_hint = '',
+    label = '',
     actions = [],
     selected_id = null,
     on_activate = undefined,
@@ -25,6 +26,7 @@
     error?: string | null;
     empty_title?: string;
     empty_hint?: string;
+    label?: string;
     actions?: TableAction[];
     selected_id?: string | null;
     on_activate?: (row: TableRow) => void;
@@ -254,8 +256,8 @@
 <svelte:window onclick={() => { if (menu) closeMenu(); }} />
 
 {#if loading}
-  <div class="vt-state" aria-live="polite">
-    <span class="vt-pulse"></span>
+  <div class="vt-state" aria-live="polite" aria-busy="true">
+    <span class="vt-pulse" aria-hidden="true"></span>
     <span>{empty_title}</span>
   </div>
 {:else if error}
@@ -271,6 +273,7 @@
   <div
     class="virtual-table"
     role="table"
+    aria-label={label || undefined}
     aria-rowcount={sortedRows.length}
     bind:this={container}
     onscroll={onScroll}
@@ -282,7 +285,13 @@
           class="vt-th"
           role="columnheader"
           class:right={column.align === 'right'}
-          aria-sort={sortIndex === index ? (sortAscending ? 'ascending' : 'descending') : 'none'}
+          aria-sort={column.sortable
+            ? sortIndex === index
+              ? sortAscending
+                ? 'ascending'
+                : 'descending'
+              : 'none'
+            : undefined}
           disabled={!column.sortable}
           onclick={() => toggleSort(index)}
         >
@@ -303,6 +312,7 @@
             class:selected={selected_id === row.id}
             class:focused={focusedIndex === index}
             role="row"
+            aria-selected={selected_id === row.id}
             tabindex="0"
             style:height={`${row_height}px`}
             style:grid-template-columns={gridTemplate}

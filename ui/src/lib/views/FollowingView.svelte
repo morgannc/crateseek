@@ -188,7 +188,7 @@
       <span>{t('followingLoading')}</span>
     </div>
   {:else if loadError && follows.length === 0}
-    <div class="state">
+    <div class="state" role="alert">
       <strong>{t('followingLoadError')}</strong>
       <p>{loadError}</p>
       <button type="button" class="ghost" onclick={() => void loadAll(true)}>{t('retry')}</button>

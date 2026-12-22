@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { t } from '../i18n.svelte';
 
   let {
@@ -20,9 +20,15 @@
   let localError = $state<string | null>(null);
   let input: HTMLInputElement | undefined = $state();
   let dialog: HTMLDivElement | undefined = $state();
+  let restoreFocus: HTMLElement | null = null;
 
   onMount(() => {
+    if (document.activeElement instanceof HTMLElement) restoreFocus = document.activeElement;
     void tick().then(() => input?.focus());
+  });
+
+  onDestroy(() => {
+    restoreFocus?.focus();
   });
 
   async function submit(event: SubmitEvent) {
@@ -72,6 +78,7 @@
     class="password-modal"
     role="dialog"
     aria-modal="true"
+    aria-busy={busy}
     aria-labelledby="password-prompt-title"
     aria-describedby="password-prompt-desc"
     bind:this={dialog}

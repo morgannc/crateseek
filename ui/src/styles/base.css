@@ -284,6 +284,13 @@ button.tiny {
 
 
 @media (prefers-reduced-motion: reduce) {
+  .boot-mark span,
+  .tuner.live span,
+  .vt-pulse,
+  .pulse,
+  .cover-pulse {
+    animation: none !important;
+  }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;

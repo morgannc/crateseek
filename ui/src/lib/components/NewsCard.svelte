@@ -157,13 +157,20 @@
           type="button"
           class="ghost"
           disabled={playing_preview}
+          aria-busy={playing_preview}
           onclick={() => void playPreview()}
         >
           {t('newsPreview')}
         </button>
       {/if}
       {#if release.store_url}
-        <button type="button" class="ghost" disabled={opening_store} onclick={() => void openStore()}>
+        <button
+          type="button"
+          class="ghost"
+          disabled={opening_store}
+          aria-busy={opening_store}
+          onclick={() => void openStore()}
+        >
           {t('newsOpenStore')}
         </button>
       {/if}

@@ -10,4 +10,5 @@ src-tauri/gen/schemas/
 .env.*
 
 .kilocode/
+.kilo/
 .vscode/

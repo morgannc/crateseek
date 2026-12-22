@@ -111,6 +111,7 @@
       {columns}
       {rows}
       {actions}
+      label={t('transfersTitle')}
       loading={loading}
       error={transfers.length === 0 ? error : null}
       selected_id={selectedId === null ? null : String(selectedId)}
@@ -120,7 +121,7 @@
     />
   </div>
 
-  <div class="action-bar">
+  <div class="action-bar" aria-live="polite">
     {#if selected}
       <span class="selected-label">{t('transfersSelected')}: {fileName(selected.remote_path)}</span>
       <div class="action-buttons">

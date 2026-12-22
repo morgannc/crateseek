@@ -58,7 +58,7 @@
       <span>{t('browseUsername')}</span>
       <input type="text" bind:value={username} autocomplete="off" required />
     </label>
-    <button class="primary" type="submit" disabled={loading}>{t('browseSubmit')}</button>
+    <button class="primary" type="submit" disabled={loading} aria-busy={loading}>{t('browseSubmit')}</button>
   </form>
 
   {#if error}
@@ -67,7 +67,7 @@
 
   <div class="browse-panel">
     {#if loading}
-      <div class="state" aria-live="polite"><span class="pulse"></span>{t('browseLoading')}</div>
+      <div class="state" aria-live="polite"><span class="pulse" aria-hidden="true"></span>{t('browseLoading')}</div>
     {:else if !browse}
       <div class="state">
         <strong>{t('browseTitle')}</strong>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { t } from '../i18n.svelte';
   import { formatBpm, parseBpm, parseKey } from '../phase5';
   import type { TrackAnalysisDto } from '../ipc';
@@ -28,9 +28,15 @@
   let localError = $state<string | null>(null);
   let bpmField: HTMLInputElement | undefined = $state();
   let dialog: HTMLDivElement | undefined = $state();
+  let restoreFocus: HTMLElement | null = null;
 
   onMount(() => {
+    if (document.activeElement instanceof HTMLElement) restoreFocus = document.activeElement;
     void tick().then(() => bpmField?.focus());
+  });
+
+  onDestroy(() => {
+    restoreFocus?.focus();
   });
 
   async function submit(event: SubmitEvent) {
@@ -90,6 +96,7 @@
     class="analysis-modal"
     role="dialog"
     aria-modal="true"
+    aria-busy={busy}
     aria-labelledby="analysis-dialog-title"
     aria-describedby="analysis-dialog-desc"
     bind:this={dialog}

@@ -134,6 +134,10 @@
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow);
   }
+  .vt-menu:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .vt-menu button {
     appearance: none;
     border: 0;

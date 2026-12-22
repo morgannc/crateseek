@@ -28,6 +28,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "category": "Music",
+    "shortDescription": "Open source desktop client for the Soulseek network",
+    "longDescription": "Crateseek is an open source desktop Soulseek client with search, transfers, shares, metadata, news, playlists, following, playback, quality scoring and BPM/key analysis.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

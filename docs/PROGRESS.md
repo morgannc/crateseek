@@ -87,3 +87,14 @@ Next: phase 5.
 - [x] Acceptance audit gaps fixed: provider BPM production path, cancellable decode, score maxima in DTO/UI, named tier constants
 
 Next: phase 6.
+
+## Phase 6 — release readiness (done)
+- [x] Logging: bounded in-memory tracing ring buffer, sanitized log export (`export_logs`, Settings UI) redacting username, configured paths, app dirs, absolute Unix/Windows/file URLs, password/token/secret patterns; Rust sanitizer/eviction tests
+- [x] Accessibility/i18n/error pass: aria-sort/table semantics, focus restoration/dialog traps, reduced-motion CSS, live/alert roles, html lang sync, localized error map + generic fallback, translated placeholders (no raw backend event detail); EN/FR parity tests
+- [x] UI smoke tests with `@testing-library/svelte` + jsdom covering search submit/score/download activation, transfer rendering/action, StatusBar track/toggle/interval cleanup (66 UI tests total)
+- [x] Packaging: Tauri config bundle metadata/icons/license; `.github/workflows/release.yml` matrix for deb+AppImage / msi+nsis / dmg, unsigned note, artifacts only, no credentials; local debug `.deb` built successfully (`Crateseek_0.1.0_amd64.deb`)
+- [x] Docs: README (features, SVG screenshot placeholders, prerequisites, clean-clone build, legal), ARCHITECTURE, RELEASE, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, MANUAL_TESTS release checklist
+- [x] Clean-copy verification from README commands: `npm ci`, `npm run check`, `npm test`, `npm run build` and fresh `cargo check --workspace --all-targets` (444 crates) passed; full gate passed on working tree
+- [x] Secret/personal-path scan: no real secrets/home paths; removed tracked `.kilo/agent-manager.json`; removed GPL-incompatible `OpenSSL` from deny allowlist (cargo deny passes)
+- [ ] Unverified: AppImage build (patchelf/appimagetool unavailable here), Windows msi/nsis and macOS dmg builds, real-network GUI/manual checklists, screen-reader/real-app smoke run
+- Full gate at end: 248 Rust tests before final UI-only cleanup, 66 UI tests, clippy/deny/check/build green; debug `.deb` bundle verified.

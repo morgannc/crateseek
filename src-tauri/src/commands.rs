@@ -2,11 +2,12 @@ use crate::dto::{
     BackendEvent, Bootstrap, DownloadFileInput, GenreDto, ScanReportDto, SearchFiltersDto,
     SearchTabDto, SettingsInput, SettingsView, ShareFileDto, TransferDto,
 };
+use crate::logging::sanitize_logs;
 use crate::{AppError, AppState};
 use crateseek_core::{CoreError, Engine, resolve_server_addr};
 use crateseek_metadata::MetadataService;
 use crateseek_protocol::SharedFile;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 pub(crate) fn map_error(err: CoreError) -> AppError {
     let code = match &err {
@@ -298,4 +299,42 @@ pub async fn list_shared_files(state: State<'_, AppState>) -> Result<Vec<ShareFi
     let engine = state.engine.lock().await;
     let rows = engine.list_shared_files().await.map_err(map_error)?;
     Ok(rows.into_iter().map(Into::into).collect())
+}
+
+#[tauri::command]
+pub async fn export_logs(app: AppHandle, state: State<'_, AppState>) -> Result<String, AppError> {
+    let log_error = || AppError::new("LOG_EXPORT", "could not export logs");
+    let settings = {
+        let engine = state.engine.lock().await;
+        engine.settings().clone()
+    };
+    let mut sensitive = Vec::new();
+    if !settings.username.trim().is_empty() {
+        sensitive.push(settings.username.clone());
+    }
+    if !settings.download_dir.as_os_str().is_empty() {
+        sensitive.push(settings.download_dir.to_string_lossy().into_owned());
+    }
+    for folder in &settings.share_folders {
+        if !folder.as_os_str().is_empty() {
+            sensitive.push(folder.to_string_lossy().into_owned());
+        }
+    }
+    for dir in [
+        app.path().app_data_dir(),
+        app.path().app_cache_dir(),
+        app.path().app_config_dir(),
+        app.path().app_log_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        sensitive.push(dir.to_string_lossy().into_owned());
+    }
+    let log_dir = app.path().app_log_dir().map_err(|_| log_error())?;
+    std::fs::create_dir_all(&log_dir).map_err(|_| log_error())?;
+    let destination = log_dir.join("crateseek-logs.txt");
+    let sanitized = sanitize_logs(&state.log_buffer.text(), &sensitive);
+    std::fs::write(&destination, sanitized).map_err(|_| log_error())?;
+    Ok(destination.to_string_lossy().into_owned())
 }

@@ -117,6 +117,7 @@
       type="button"
       class="ghost tiny"
       disabled={busy || localBusy}
+      aria-busy={localBusy}
       onclick={() => void markSeen()}
     >{t('followingMarkSeen')}</button>
     <button

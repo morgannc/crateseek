@@ -27,4 +27,5 @@ tauri-plugin-notification = "2"
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter", "registry", "std"] }
 ts-rs.workspace = true

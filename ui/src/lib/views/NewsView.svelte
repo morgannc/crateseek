@@ -119,11 +119,11 @@
 
   {#if loading && releases.length === 0}
     <div class="state" aria-live="polite">
-      <span class="pulse"></span>
+      <span class="pulse" aria-hidden="true"></span>
       <span>{t('newsLoading')}</span>
     </div>
   {:else if releases.length === 0}
-    <div class="state">
+    <div class="state" role={error ? 'alert' : undefined}>
       <strong>{error ? t('newsLoadError') : t('newsEmpty')}</strong>
       <p>{error ?? t('newsEmptyHint')}</p>
       <button type="button" class="ghost" onclick={() => void load()}>{t('retry')}</button>

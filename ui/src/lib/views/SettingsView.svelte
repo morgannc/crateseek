@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SettingsInput, SettingsView } from '../ipc';
+  import { exportLogs, translateError, type SettingsInput, type SettingsView } from '../ipc';
   import { t, locale, setLocale, type Locale, type TranslationKey } from '../i18n.svelte';
   import { theme, toggleTheme } from '../theme.svelte';
 
@@ -29,6 +29,9 @@
   let feedUrls = $state('');
   let localErrorKey = $state<TranslationKey | null>(null);
   let localError = $derived(localErrorKey ? t(localErrorKey) : null);
+  let exportBusy = $state(false);
+  let exportError = $state<string | null>(null);
+  let exportPath = $state<string | null>(null);
 
   $effect(() => {
     const next = settings;
@@ -92,6 +95,20 @@
     });
     password = '';
   }
+
+  async function handleExportLogs(): Promise<void> {
+    if (exportBusy) return;
+    exportBusy = true;
+    exportError = null;
+    exportPath = null;
+    try {
+      exportPath = await exportLogs();
+    } catch (error) {
+      exportError = translateError(error);
+    } finally {
+      exportBusy = false;
+    }
+  }
 </script>
 
 <section class="view settings-view">
@@ -138,7 +155,7 @@
       </div>
       <label class="field">
         <span>{t('settingsFeedUrls')}</span>
-        <textarea rows="3" bind:value={feedUrls} placeholder="https://example.com/feed.xml"></textarea>
+        <textarea rows="3" bind:value={feedUrls} placeholder={t('settingsFeedPlaceholder')}></textarea>
       </label>
       <p class="hint">{t('settingsFeedHint')}</p>
     </fieldset>
@@ -192,10 +209,24 @@
     {#if localError}<div class="banner error" role="alert">{localError}</div>{/if}
     {#if error}<div class="banner error" role="alert">{error}</div>{/if}
     {#if saved}<div class="banner ok" role="status">{t('settingsSaved')}</div>{/if}
+    {#if exportError}<div class="banner error" role="alert">{exportError}</div>{/if}
+    {#if exportPath}<div class="banner ok" role="status">{t('settingsLogsExported', { path: exportPath })}</div>{/if}
 
     <div class="form-actions">
-      <button type="submit" class="primary" disabled={saving}>{saving ? t('loading') : t('settingsSave')}</button>
+      <button
+        type="button"
+        class="ghost"
+        disabled={exportBusy || saving}
+        aria-busy={exportBusy}
+        onclick={() => void handleExportLogs()}
+      >
+        {exportBusy ? t('settingsExportingLogs') : t('settingsExportLogs')}
+      </button>
+      <button type="submit" class="primary" disabled={saving || exportBusy} aria-busy={saving}>
+        {saving ? t('loading') : t('settingsSave')}
+      </button>
     </div>
+    <p class="hint">{t('settingsLogsHint')}</p>
   </form>
 </section>
 
@@ -233,5 +264,5 @@
   .hint { margin: 0; font-size: 0.78rem; color: var(--muted); }
   .hint.ok { color: var(--ok); }
   .hint.warn { color: var(--accent); }
-  .form-actions { display: flex; justify-content: flex-end; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
 </style>

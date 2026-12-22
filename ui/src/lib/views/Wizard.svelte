@@ -98,7 +98,7 @@
         <p class="hint strong">{t('wizardSharingHint')}</p>
         <label class="field">
           <span>{t('settingsShareFolders')}</span>
-          <textarea rows="4" bind:value={shareFolders} placeholder="/home/you/Music"></textarea>
+          <textarea rows="4" bind:value={shareFolders} placeholder={t('wizardSharePlaceholder')}></textarea>
         </label>
         {#if lines(shareFolders).length === 0}
           <p class="requirement" role="status">{t('wizardShareRequired')}</p>
@@ -117,7 +117,7 @@
       {#if error}<div class="banner error" role="alert">{error}</div>{/if}
 
       <div class="actions">
-        <button type="submit" class="primary" disabled={busy || lines(shareFolders).length === 0}>
+        <button type="submit" class="primary" disabled={busy || lines(shareFolders).length === 0} aria-busy={busy}>
           {busy ? t('wizardFinishing') : t('wizardFinish')}
         </button>
       </div>
@@ -178,7 +178,7 @@
   .hint { margin: 0; font-size: 0.78rem; color: var(--muted); }
   .hint.strong { color: var(--text); }
   .requirement { margin: 0; font-size: 0.78rem; color: var(--accent); }
-  textarea, input, select { width: 100%; }
+  textarea, input { width: 100%; }
   .actions { display: flex; justify-content: flex-end; padding-top: 0.3rem; }
   @media (max-width: 640px) {
     .row { grid-template-columns: 1fr; }

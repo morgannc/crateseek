@@ -4,6 +4,7 @@ mod analysis_worker;
 mod commands;
 mod dto;
 mod follows_runner;
+mod logging;
 mod metadata_commands;
 mod phase4_commands;
 mod phase5_commands;
@@ -43,13 +44,15 @@ pub struct AppState {
     pub(crate) event_tx: mpsc::Sender<BackendEvent>,
     pub(crate) player: Arc<Mutex<Player>>,
     pub(crate) analysis_cancel: Arc<AtomicBool>,
+    pub(crate) log_buffer: logging::LogBuffer,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let log_buffer = logging::init();
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .setup(|app| {
+        .setup(move |app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let db =
@@ -72,6 +75,7 @@ pub fn run() {
                 event_tx: event_tx.clone(),
                 player,
                 analysis_cancel: analysis_cancel.clone(),
+                log_buffer: log_buffer.clone(),
             });
             analysis_worker::spawn(
                 engine.clone(),
@@ -166,6 +170,7 @@ pub fn run() {
             commands::browse_folder,
             commands::scan_shares,
             commands::list_shared_files,
+            commands::export_logs,
             metadata_commands::get_news,
             metadata_commands::fetch_cover_image,
             metadata_commands::resolve_release_preview,

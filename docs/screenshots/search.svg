@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-labelledby="title desc">
+  <title id="title">Crateseek Search placeholder</title>
+  <desc id="desc">Placeholder illustration for the Search view to be replaced with a real screenshot.</desc>
+  <rect width="1280" height="800" fill="#0f1115"/>
+  <rect x="0" y="0" width="220" height="800" fill="#151922"/>
+  <rect x="24" y="36" width="120" height="18" rx="4" fill="#5eead4"/>
+  <rect x="24" y="92" width="160" height="14" rx="4" fill="#3a4356"/>
+  <rect x="24" y="128" width="128" height="14" rx="4" fill="#242b39"/>
+  <rect x="24" y="164" width="148" height="14" rx="4" fill="#242b39"/>
+  <rect x="24" y="200" width="112" height="14" rx="4" fill="#242b39"/>
+  <rect x="220" y="0" width="1060" height="72" fill="#12161f"/>
+  <text x="264" y="46" fill="#e5e7eb" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="26" font-weight="600">Search</text>
+  <rect x="264" y="104" width="976" height="64" rx="10" fill="#1a202c" stroke="#2c3444"/>
+  <rect x="288" y="126" width="520" height="18" rx="4" fill="#334155"/>
+  <rect x="1052" y="118" width="164" height="36" rx="8" fill="#5eead4"/>
+  <text x="1094" y="142" fill="#0f1115" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700">Search</text>
+  <rect x="264" y="196" width="976" height="44" rx="8" fill="#18202c"/>
+  <rect x="288" y="212" width="140" height="12" rx="3" fill="#64748b"/>
+  <rect x="450" y="212" width="180" height="12" rx="3" fill="#475569"/>
+  <rect x="652" y="212" width="96" height="12" rx="3" fill="#475569"/>
+  <rect x="770" y="212" width="140" height="12" rx="3" fill="#475569"/>
+  <rect x="932" y="212" width="120" height="12" rx="3" fill="#475569"/>
+  <g fill="#1a202c">
+    <rect x="264" y="256" width="976" height="52" rx="6"/>
+    <rect x="264" y="320" width="976" height="52" rx="6"/>
+    <rect x="264" y="384" width="976" height="52" rx="6"/>
+    <rect x="264" y="448" width="976" height="52" rx="6"/>
+    <rect x="264" y="512" width="976" height="52" rx="6"/>
+  </g>
+  <g fill="#3b4a63">
+    <rect x="288" y="276" width="240" height="12" rx="3"/>
+    <rect x="288" y="340" width="300" height="12" rx="3"/>
+    <rect x="288" y="404" width="210" height="12" rx="3"/>
+    <rect x="288" y="468" width="280" height="12" rx="3"/>
+    <rect x="288" y="532" width="250" height="12" rx="3"/>
+  </g>
+  <g fill="#5eead4" opacity="0.75">
+    <rect x="1120" y="274" width="72" height="16" rx="8"/>
+    <rect x="1120" y="338" width="72" height="16" rx="8"/>
+    <rect x="1120" y="402" width="72" height="16" rx="8"/>
+    <rect x="1120" y="466" width="72" height="16" rx="8"/>
+    <rect x="1120" y="530" width="72" height="16" rx="8"/>
+  </g>
+  <rect x="0" y="752" width="1280" height="48" fill="#12161f"/>
+  <text x="264" y="782" fill="#94a3b8" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">Placeholder image - replace with a real Search screenshot</text>
+  <text x="1020" y="782" fill="#5eead4" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">Crateseek</text>
+</svg>

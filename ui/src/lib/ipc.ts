@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AnalysisStatusDto } from './bindings/AnalysisStatusDto';
-import type { AppError } from './bindings/AppError';
 import type { BackendEvent } from './bindings/BackendEvent';
 import type { Bootstrap } from './bindings/Bootstrap';
 import type { CoverImageDto } from './bindings/CoverImageDto';
@@ -26,6 +25,9 @@ import type { ShareFileDto } from './bindings/ShareFileDto';
 import type { SharedTrackAnalysisDto } from './bindings/SharedTrackAnalysisDto';
 import type { TransferDto } from './bindings/TransferDto';
 import type { WishlistItemDto } from './bindings/WishlistItemDto';
+import { translateError } from './errors';
+
+export { isAppError, translateError } from './errors';
 
 export type { AnalysisStatusDto } from './bindings/AnalysisStatusDto';
 export type { AppError } from './bindings/AppError';
@@ -61,25 +63,6 @@ export type { TransferDto } from './bindings/TransferDto';
 export type { BrowseSharesDto } from './bindings/BrowseSharesDto';
 export type { WishlistItemDto } from './bindings/WishlistItemDto';
 
-export function isAppError(value: unknown): value is AppError {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as AppError).code === 'string' &&
-    typeof (value as AppError).message === 'string'
-  );
-}
-
-export function translateError(error: unknown): string {
-  if (isAppError(error)) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return 'unexpected error';
-}
-
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args);
@@ -98,6 +81,10 @@ export function bootstrap(): Promise<Bootstrap> {
 
 export function saveSettings(input: SettingsInput): Promise<Bootstrap> {
   return call<Bootstrap>('save_settings', { input });
+}
+
+export function exportLogs(): Promise<string> {
+  return call<string>('export_logs');
 }
 
 export function unlockAccount(password: string): Promise<boolean> {

@@ -239,7 +239,7 @@
       <input type="checkbox" bind:checked={freeSlot} />
       <span>{t('searchFreeSlot')}</span>
     </label>
-    <button class="primary" type="submit" disabled={busy}>{t('searchSubmit')}</button>
+    <button class="primary" type="submit" disabled={busy} aria-busy={busy}>{t('searchSubmit')}</button>
   </form>
 
   {#if formError || error}
@@ -274,7 +274,7 @@
   </div>
 
   {#if activeTab?.truncated}
-    <p class="notice">{t('searchTruncated', { count: activeTab.result_count })}</p>
+    <p class="notice" role="status">{t('searchTruncated', { count: activeTab.result_count })}</p>
   {/if}
 
   <div class="genre-bar">
@@ -300,6 +300,7 @@
         {columns}
         {rows}
         {actions}
+        label={t('searchTitle')}
         loading={busy}
         empty_title={activeTab.stopped ? t('searchHistoryEmpty') : t('searchNoResults')}
         empty_hint={activeTab.stopped ? '' : t('searchNoResultsHint')}

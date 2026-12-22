@@ -111,7 +111,8 @@
       if (event.follows_new && event.follows_new.length > 0) followsRevision += 1;
       if (event.analysis_updated) analysisRevision += 1;
       if (event.kind === 'error' && event.message) {
-        globalError = event.message; browseLoading = false; browseError = event.message;
+        const message = translateError({ code: 'BACKEND_EVENT', message: event.message });
+        globalError = message; browseLoading = false; browseError = message;
       }
     }
   }
@@ -267,7 +268,7 @@
 </script>
 
 {#if initialLoading}
-  <main class="boot-screen">
+  <main class="boot-screen" role="status" aria-live="polite" aria-busy="true">
     <div class="boot-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <strong>{t('appName')}</strong>
     <p>{t('loading')}</p>
