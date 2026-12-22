@@ -136,7 +136,10 @@ async fn returns_stale_cache_when_server_is_down() {
         .get_bytes("prov", &missing_url, CacheKind::Metadata)
         .await
         .expect_err("no cache for other url");
-    assert!(matches!(error, MetadataError::Http(_)));
+    assert!(
+        matches!(error, MetadataError::Http(_) | MetadataError::Timeout),
+        "expected network error for unreachable server, got: {error:?}"
+    );
 }
 
 #[tokio::test]

@@ -63,7 +63,7 @@ screenshots before publishing a release.
   ```sh
   sudo apt-get update
   sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
-    libayatana-appindicator3-dev patchelf libssl-dev
+    libayatana-appindicator3-dev patchelf libssl-dev pkg-config libasound2-dev
   ```
 
 - **cargo-deny** for the gate:

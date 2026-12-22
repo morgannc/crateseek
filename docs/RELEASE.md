@@ -46,7 +46,8 @@ Workflow properties:
 - Matrix over `ubuntu-latest`, `windows-latest` and `macos-latest`.
 - Linux installs the same Tauri libraries as the gate
   (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`,
-  `libayatana-appindicator3-dev`, `patchelf`, `libssl-dev`).
+  `libayatana-appindicator3-dev`, `patchelf`, `libssl-dev`, `pkg-config`,
+  `libasound2-dev`).
 - Rust stable via `dtolnay/rust-toolchain`, Rust cache via
   `Swatinem/rust-cache@v2`, Node 24 and npm cache via `actions/setup-node@v4`.
 - `npm ci`, then `npm run tauri build -- --bundles <platform bundles>`.
