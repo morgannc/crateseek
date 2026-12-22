@@ -58,6 +58,7 @@
       upload_speed_limit_kbps: null,
       max_search_results: 5000,
       blocked_users: [],
+      feed_urls: [],
       first_run_complete: true,
       password,
     });

@@ -16,6 +16,7 @@
     selected_id = null,
     on_activate = undefined,
     on_select = undefined,
+    on_visible_rows = undefined,
   }: {
     columns: TableColumn[];
     rows: TableRow[];
@@ -28,6 +29,7 @@
     selected_id?: string | null;
     on_activate?: (row: TableRow) => void;
     on_select?: (row: TableRow) => void;
+    on_visible_rows?: (rows: TableRow[]) => void;
   } = $props();
 
   let scrollTop = $state(0);
@@ -65,6 +67,10 @@
 
   $effect(() => {
     if (focusedIndex >= sortedRows.length) focusedIndex = -1;
+  });
+
+  $effect(() => {
+    on_visible_rows?.(visibleRows);
   });
 
   function toggleSort(index: number) {

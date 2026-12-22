@@ -122,6 +122,7 @@ async fn settings_persist_and_password_store_fallback() {
         upload_speed_limit_kbps: Some(500),
         max_search_results: 1234,
         blocked_users: vec!["baduser".to_owned()],
+        feed_urls: vec!["https://example.com/feed.xml".to_owned()],
         first_run_complete: true,
     };
     store.save(&settings).await.expect("save");

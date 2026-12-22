@@ -1,0 +1,21 @@
+{
+  "id": 302127,
+  "title": "Discovery",
+  "cover": "https://api.deezer.com/album/302127/cover",
+  "cover_big": "https://api.deezer.com/album/302127/cover_big",
+  "cover_xl": "https://api.deezer.com/album/302127/cover_xl",
+  "genres": {
+    "data": [
+      {
+        "id": 132,
+        "name": "Electronic",
+        "picture": "https://api.deezer.com/genre/132/picture"
+      },
+      {
+        "id": 116,
+        "name": "Dance",
+        "picture": "https://api.deezer.com/genre/116/picture"
+      }
+    ]
+  }
+}

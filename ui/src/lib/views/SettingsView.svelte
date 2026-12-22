@@ -26,6 +26,7 @@
   let speedLimit = $state('');
   let maxResults = $state('');
   let blockedUsers = $state('');
+  let feedUrls = $state('');
   let localError = $state<string | null>(null);
 
   $effect(() => {
@@ -38,6 +39,7 @@
     speedLimit = next.upload_speed_limit_kbps === null ? '' : String(next.upload_speed_limit_kbps);
     maxResults = String(next.max_search_results);
     blockedUsers = next.blocked_users.join('\n');
+    feedUrls = next.feed_urls.join('\n');
   });
 
   function lines(value: string): string[] {
@@ -83,6 +85,7 @@
       upload_speed_limit_kbps: limit === null ? null : Math.round(limit),
       max_search_results: max,
       blocked_users: lines(blockedUsers),
+      feed_urls: lines(feedUrls),
       first_run_complete: true,
       password: password ? password : null,
     });
@@ -132,6 +135,11 @@
           <input type="text" bind:value={downloadDir} required />
         </label>
       </div>
+      <label class="field">
+        <span>{t('settingsFeedUrls')}</span>
+        <textarea rows="3" bind:value={feedUrls} placeholder="https://example.com/feed.xml"></textarea>
+      </label>
+      <p class="hint">{t('settingsFeedHint')}</p>
     </fieldset>
 
     <fieldset>

@@ -1,0 +1,44 @@
+{
+  "releases": [
+    {
+      "id": "rel-1",
+      "title": "Discovery",
+      "date": "2001-03-12",
+      "artist-credit": [
+        {
+          "name": "Daft Punk",
+          "joinphrase": ""
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "V2940",
+          "label": {
+            "id": "label-1",
+            "name": "Virgin"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rel-2",
+      "title": "Homework",
+      "date": "1997-01-20",
+      "artist-credit": [
+        {
+          "name": "Daft Punk",
+          "joinphrase": ""
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "V2820",
+          "label": {
+            "id": "label-2",
+            "name": "Soma"
+          }
+        }
+      ]
+    }
+  ]
+}

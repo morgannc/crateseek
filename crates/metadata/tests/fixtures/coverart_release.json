@@ -1,0 +1,35 @@
+{
+  "release": "rel-1",
+  "images": [
+    {
+      "types": [
+        "Back"
+      ],
+      "front": false,
+      "back": true,
+      "image": "https://archive.org/download/example/back.jpg",
+      "thumbnails": {
+        "250": "https://archive.org/download/example/back-250.jpg",
+        "500": "https://archive.org/download/example/back-500.jpg",
+        "large": "https://archive.org/download/example/back-large.jpg"
+      },
+      "width": 1000,
+      "height": 1000
+    },
+    {
+      "types": [
+        "Front"
+      ],
+      "front": true,
+      "back": false,
+      "image": "https://archive.org/download/example/front.jpg",
+      "thumbnails": {
+        "250": "https://archive.org/download/example/front-250.jpg",
+        "500": "https://archive.org/download/example/front-500.jpg",
+        "large": "https://archive.org/download/example/front-large.jpg"
+      },
+      "width": 1200,
+      "height": 1200
+    }
+  ]
+}

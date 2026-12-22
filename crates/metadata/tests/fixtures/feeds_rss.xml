@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Electronic Music News</title>
+    <link>https://example.com/news</link>
+    <description>New electronic releases</description>
+    <item>
+      <title>One More Time</title>
+      <link>https://example.com/releases/one-more-time</link>
+      <guid>rss-item-1</guid>
+      <pubDate>Sun, 19 May 2024 12:00:00 GMT</pubDate>
+      <dc:creator>Daft Punk</dc:creator>
+      <category>Electronic</category>
+      <enclosure url="https://cdn.example.com/one-more-time.mp3" type="audio/mpeg" length="123456"/>
+    </item>
+    <item>
+      <title>Homework</title>
+      <link>https://example.com/releases/homework</link>
+      <author>Artist Two</author>
+      <pubDate>2024-06-01T08:30:00Z</pubDate>
+      <category>House</category>
+    </item>
+    <item>
+      <link>https://example.com/releases/no-title</link>
+      <guid>broken</guid>
+    </item>
+    <item>
+      <title>Untitled Release</title>
+      <link>https://example.com/releases/untitled</link>
+      <guid>rss-item-3</guid>
+      <pubDate>not a date</pubDate>
+    </item>
+  </channel>
+</rss>

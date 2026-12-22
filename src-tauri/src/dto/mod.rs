@@ -3,10 +3,12 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 mod browse;
+mod metadata;
 mod search;
 mod transfers;
 
 pub use browse::*;
+pub use metadata::*;
 pub use search::*;
 pub use transfers::*;
 
@@ -21,6 +23,7 @@ pub struct SettingsInput {
     pub upload_speed_limit_kbps: Option<u32>,
     pub max_search_results: usize,
     pub blocked_users: Vec<String>,
+    pub feed_urls: Vec<String>,
     pub first_run_complete: bool,
     pub password: Option<String>,
 }
@@ -36,6 +39,7 @@ impl SettingsInput {
             upload_speed_limit_kbps: self.upload_speed_limit_kbps,
             max_search_results: self.max_search_results,
             blocked_users: self.blocked_users.clone(),
+            feed_urls: self.feed_urls.clone(),
             first_run_complete: self.first_run_complete,
         }
     }
@@ -52,6 +56,7 @@ pub struct SettingsView {
     pub upload_speed_limit_kbps: Option<u32>,
     pub max_search_results: usize,
     pub blocked_users: Vec<String>,
+    pub feed_urls: Vec<String>,
     pub first_run_complete: bool,
     pub password_saved: bool,
     pub password_available: bool,
@@ -76,6 +81,7 @@ impl SettingsView {
             upload_speed_limit_kbps: settings.upload_speed_limit_kbps,
             max_search_results: settings.max_search_results,
             blocked_users: settings.blocked_users.clone(),
+            feed_urls: settings.feed_urls.clone(),
             first_run_complete: settings.first_run_complete,
             password_saved,
             password_available,
@@ -90,6 +96,7 @@ pub struct Bootstrap {
     pub searches: Vec<SearchTabDto>,
     pub transfers: Vec<TransferDto>,
     pub shared_files: Vec<ShareFileDto>,
+    pub genres: Vec<GenreDto>,
     pub connected: bool,
 }
 

@@ -1,0 +1,20 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "trackId": 1440833099,
+      "trackName": "One More Time",
+      "artistName": "Daft Punk",
+      "collectionId": 1440833098,
+      "collectionName": "Discovery",
+      "trackTimeMillis": 320000,
+      "previewUrl": "https://audio-ssl.itunes.apple.com/example.m4a",
+      "trackViewUrl": "https://music.apple.com/us/album/one-more-time/1440833098?i=1440833099",
+      "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/example/100x100bb.jpg",
+      "releaseDate": "2001-03-12T08:00:00Z",
+      "primaryGenreName": "Electronic"
+    }
+  ]
+}

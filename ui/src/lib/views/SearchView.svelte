@@ -1,12 +1,24 @@
 <script lang="ts">
-  import type { SearchFiltersDto, SearchTabDto } from '../ipc';
+  import { onDestroy } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
+  import {
+    resolveGenre,
+    type GenreDto,
+    type SearchFiltersDto,
+    type SearchResultDto,
+    type SearchTabDto,
+  } from '../ipc';
   import { t } from '../i18n.svelte';
   import { formatBitrate, formatBytes, formatDuration, formatDateTime } from '../format';
+  import { GenreQueue, matchesGenreFilter } from '../genre-queue';
+  import { genreLabel, genreOptions } from '../genres';
   import type { TableAction, TableColumn, TableRow } from '../table';
   import VirtualTable from '../components/VirtualTable.svelte';
 
   let {
     searches,
+    genres,
+    prefill = '',
     active_id,
     busy,
     error,
@@ -17,6 +29,8 @@
     on_browse,
   }: {
     searches: SearchTabDto[];
+    genres: GenreDto[];
+    prefill?: string;
     active_id: number | null;
     busy: boolean;
     error: string | null;
@@ -27,19 +41,32 @@
     on_browse: (username: string) => Promise<void>;
   } = $props();
 
-  let text = $state('');
+  let text = $state(prefill);
   let excluded = $state('');
   let format = $state('');
   let minBitrate = $state('');
   let minSize = $state('');
   let maxSize = $state('');
   let freeSlot = $state(false);
+  let genreFilter = $state('all');
+
+  const resolvedGenres = new SvelteMap<string, string>();
+  const genreQueue = new GenreQueue({
+    resolve: resolveGenre,
+    concurrency: 3,
+    onResolved: (path, genre) => {
+      resolvedGenres.set(path, genre);
+    },
+  });
+  onDestroy(() => genreQueue.dispose());
 
   let activeTab = $derived(searches.find((tab) => tab.id === active_id) ?? searches[0] ?? null);
+  let genreChoices = $derived(genreOptions(genres, t('genreUnknown')));
 
   const columns: TableColumn[] = [
     { label: t('colUser'), sortable: true, width: '10rem' },
     { label: t('colFile'), sortable: true, width: 'minmax(16rem, 2.4fr)' },
+    { label: t('colGenre'), sortable: true, width: '8rem' },
     { label: t('colSize'), sortable: true, align: 'right', width: '7rem' },
     { label: t('colBitrate'), sortable: true, align: 'right', width: '7rem' },
     { label: t('colFormat'), sortable: true, width: '5.5rem' },
@@ -47,21 +74,51 @@
     { label: t('colSlot'), sortable: true, width: '6rem' },
   ];
 
-  let rows = $derived<TableRow[]>(
-    (activeTab?.results ?? []).map((item, index) => ({
-      id: `${activeTab?.id ?? 'none'}-${item.username}-${item.path}-${index}`,
-      cells: [
-        item.username,
-        item.path,
-        formatBytes(item.size),
-        formatBitrate(item.bitrate),
-        item.format ?? '—',
-        formatDuration(item.duration),
-        item.free_slot ? '✓' : '—',
-      ],
-      raw: item,
-    })),
-  );
+  let rows = $derived.by((): TableRow[] => {
+    const tab = activeTab;
+    if (!tab) return [];
+    const unknown = t('genreUnknown');
+    const result: TableRow[] = [];
+    tab.results.forEach((item, index) => {
+      const resolved = resolvedGenres.get(item.path);
+      if (!matchesGenreFilter(resolved, genreFilter)) return;
+      result.push({
+        id: `${tab.id}-${item.username}-${item.path}-${index}`,
+        cells: [
+          item.username,
+          item.path,
+          genreLabel(resolved, genres, unknown),
+          formatBytes(item.size),
+          formatBitrate(item.bitrate),
+          item.format ?? '—',
+          formatDuration(item.duration),
+          item.free_slot ? '✓' : '—',
+        ],
+        raw: item,
+      });
+    });
+    return result;
+  });
+
+  const INITIAL_BATCH = 24;
+
+  function enqueueRows(list: TableRow[], limit = Infinity, prioritize = false): void {
+    const paths: string[] = [];
+    for (const row of list) {
+      const item = row.raw as SearchResultDto | undefined;
+      if (item?.path) paths.push(item.path);
+      if (paths.length >= limit) break;
+    }
+    genreQueue.enqueue(paths, prioritize);
+  }
+
+  function onVisibleRows(visible: TableRow[]): void {
+    enqueueRows(visible, Infinity, true);
+  }
+
+  $effect(() => {
+    enqueueRows(rows, INITIAL_BATCH);
+  });
 
   const actions: TableAction[] = [
     {
@@ -199,6 +256,18 @@
     <p class="notice">{t('searchTruncated', { count: activeTab.result_count })}</p>
   {/if}
 
+  <div class="genre-bar">
+    <label class="field">
+      <span>{t('colGenre')}</span>
+      <select bind:value={genreFilter}>
+        <option value="all">{t('filterAll')}</option>
+        {#each genreChoices as option (option.id)}
+          <option value={option.id}>{option.label}</option>
+        {/each}
+      </select>
+    </label>
+  </div>
+
   <div class="table-panel">
     {#if !activeTab}
       <div class="table-state">
@@ -213,6 +282,7 @@
         loading={busy}
         empty_title={activeTab.stopped ? t('searchHistoryEmpty') : t('searchNoResults')}
         empty_hint={activeTab.stopped ? '' : t('searchNoResultsHint')}
+        on_visible_rows={onVisibleRows}
         on_activate={(row) => {
           const item = row.raw as SearchTabDto['results'][number] | undefined;
           if (item) void on_download(item.username, item.path, item.size);
@@ -258,6 +328,7 @@
     cursor: pointer;
   }
   .check input { accent-color: var(--accent); width: 0.95rem; height: 0.95rem; }
+  .genre-bar { display: flex; align-items: flex-end; gap: 0.7rem; }
   .tabs-row {
     display: flex;
     align-items: center;

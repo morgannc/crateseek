@@ -31,8 +31,17 @@
 
 Next: phase 3.
 
-## Phase 3 — metadata, covers, news, genres (in progress: research only, no code yet)
-- Read `docs/spec/phase-3.md`. No phase 3 files or tests have been written yet.
+## Phase 3 — metadata, covers, news, genres (done)
+- [x] Metadata crate: models, errors, rate-limited HTTP client, disk cache with TTL/stale fallback
+- [x] Filename parsing and fuzzy matching (ISRC first, duration tolerance 3 s, 30+ shapes: 39 cases)
+- [x] Genre taxonomy and single mapping table (24 canonical genres including Unknown)
+- [x] Providers: Deezer, iTunes, MusicBrainz, Cover Art Archive, RSS/Atom feeds + recorded fixtures
+- [x] News aggregator merge/fallback and cover image byte fetch/cache (magic-byte validation)
+- [x] Tauri commands: get_news, fetch_cover_image, resolve_genre, open_external; Bootstrap taxonomy
+- [x] Feed URL settings (core settings JSON, metadata live update, Settings UI)
+- [x] UI: News cover grid with genre/source/period filters, store link and normalized Soulseek prefill; SearchView lazy visible-first genre filter with Unknown fallback
+- [x] Acceptance: recorded fixtures for every provider, 30+ filename shapes, providers-down UI behavior; full gate passed
+
 - Official docs checked on 2026-12-22:
   - MusicBrainz: 1 req/s per IP average, meaningful identifying User-Agent required (planned: `Crateseek/0.1.0 (https://github.com/crateseek/crateseek)`); `/ws/2/...?...&fmt=json`.
   - Cover Art Archive: `/release/{mbid}` JSON (thumbnails 250/500/1200, `front`), `/release/{mbid}/front-500`; no rate limit documented, use polite 1 req/s and cache.

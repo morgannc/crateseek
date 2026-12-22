@@ -1,0 +1,14 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "collection",
+      "collectionId": 7001,
+      "collectionName": "Homework",
+      "artistName": "Daft Punk",
+      "releaseDate": "1997-01-20T08:00:00Z",
+      "primaryGenreName": "Electronic",
+      "collectionViewUrl": "https://music.apple.com/us/album/homework/7001"
+    }
+  ]
+}

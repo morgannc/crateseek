@@ -1,0 +1,16 @@
+{
+  "id": "rec-1",
+  "title": "One More Time",
+  "genres": [
+    {
+      "id": "genre-1",
+      "name": "electronic",
+      "count": 5
+    },
+    {
+      "id": "genre-2",
+      "name": "house",
+      "count": 2
+    }
+  ]
+}

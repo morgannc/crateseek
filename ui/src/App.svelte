@@ -24,6 +24,7 @@
     type Bootstrap,
     type BrowseSharesDto,
     type FileDto,
+    type GenreDto,
     type ScanReportDto,
     type SearchDeltaDto,
     type SearchFiltersDto,
@@ -39,6 +40,7 @@
   import TransfersView from './lib/views/TransfersView.svelte';
   import BrowseView from './lib/views/BrowseView.svelte';
   import LibraryView from './lib/views/LibraryView.svelte';
+  import NewsView from './lib/views/NewsView.svelte';
   import SettingsView from './lib/views/SettingsView.svelte';
   import PlaceholderView from './lib/views/PlaceholderView.svelte';
   import Wizard from './lib/views/Wizard.svelte';
@@ -52,6 +54,8 @@
   let searches = $state<SearchTabDto[]>([]);
   let transfers = $state<TransferDto[]>([]);
   let sharedFiles = $state<ShareFileDto[]>([]);
+  let genres = $state<GenreDto[]>([]);
+  let searchPrefill = $state('');
   let connected = $state(false);
   let initialLoading = $state(true);
   let initialError = $state<string | null>(null);
@@ -79,10 +83,9 @@
     searches = data.searches;
     transfers = data.transfers;
     sharedFiles = data.shared_files;
+    genres = data.genres;
     connected = data.connected;
-    if (activeSearch === null || !data.searches.some((tab) => tab.id === activeSearch)) {
-      activeSearch = data.searches[0]?.id ?? null;
-    }
+    if (activeSearch === null || !data.searches.some((tab) => tab.id === activeSearch)) activeSearch = data.searches[0]?.id ?? null;
   }
 
   async function loadBootstrap(): Promise<void> {
@@ -165,8 +168,7 @@
   async function handleConnect(): Promise<void> {
     globalError = null;
     try {
-      if (connected) await disconnect();
-      else await connect();
+      if (connected) await disconnect(); else await connect();
     } catch (error) {
       globalError = translateError(error);
     }
@@ -218,6 +220,8 @@
       browseLoading = false;
     }
   }
+
+  function handleSearchFromNews(query: string): void { searchPrefill = query; view = 'search'; }
 
   async function handleLoadFolder(username: string, folder: string): Promise<void> {
     browseError = null;
@@ -293,7 +297,6 @@
       wizardBusy = false;
     }
   }
-
 </script>
 
 {#if initialLoading}
@@ -334,6 +337,7 @@
         {#if view === 'search'}
           <SearchView
             {searches}
+            {genres} prefill={searchPrefill}
             active_id={activeSearch}
             busy={searchBusy}
             error={searchError}
@@ -381,7 +385,7 @@
             on_save={handleSaveSettings}
           />
         {:else if view === 'news'}
-          <PlaceholderView eyebrow={t('navNews')} title={t('newsTitle')} empty_title={t('newsEmpty')} empty_hint={t('newsEmptyHint')} />
+          <NewsView {genres} on_search={handleSearchFromNews} />
         {:else if view === 'playlists'}
           <PlaceholderView eyebrow={t('navPlaylists')} title={t('playlistsTitle')} empty_title={t('playlistsEmpty')} empty_hint={t('playlistsEmptyHint')} />
         {:else}

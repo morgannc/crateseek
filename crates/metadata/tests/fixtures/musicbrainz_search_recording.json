@@ -1,0 +1,31 @@
+{
+  "created": "2024-06-01T00:00:00.000Z",
+  "count": 1,
+  "offset": 0,
+  "recordings": [
+    {
+      "id": "rec-1",
+      "title": "One More Time",
+      "length": 320000,
+      "isrcs": [
+        "GBDUW0000059"
+      ],
+      "artist-credit": [
+        {
+          "name": "Daft Punk",
+          "joinphrase": "",
+          "artist": {
+            "id": "artist-1",
+            "name": "Daft Punk"
+          }
+        }
+      ],
+      "releases": [
+        {
+          "id": "rel-1",
+          "title": "Discovery"
+        }
+      ]
+    }
+  ]
+}

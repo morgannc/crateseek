@@ -42,8 +42,17 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] Embedded/distributed searches arrive (with debug logs) and are answered from our shares with matching file paths.
 - [ ] Reconnect after network loss succeeds once (no tight retry loop) and searches/transfers work again.
 
+## Metadata, news and genres
+- [ ] News loads releases with cover thumbnails (cached after first view), title, artist, label, date and genre; genre/source/period filters narrow the grid and reset it.
+- [ ] "Open store" opens the official https store page in the system browser; invalid external URLs are rejected.
+- [ ] "Search on Soulseek" switches to Search with the normalized artist + title pre-filled.
+- [ ] Add an RSS or Atom feed URL in Settings and save; News shows its items (source "Feeds") after reload and respects the 6 h cache.
+- [ ] Block network access / run offline after a cached News load: News still shows cached releases; with an empty cache it shows the empty/error state with Retry and the rest of the UI stays usable.
+- [ ] Search results resolve genre lazily for visible rows; genre column shows canonical labels or Unknown; filtering by a genre keeps unresolved rows visible until resolved and still works when metadata providers are unreachable (Unknown).
+- [ ] Settings feed URL validation rejects non-http(s), overlong and too many entries.
+
 ## Appearance and accessibility
-- [ ] Sidebar shows Search, Transfers, Browse, Library, News, Playlists, Following, Settings; News/Playlists/Following show empty states.
+- [ ] Sidebar shows Search, Transfers, Browse, Library, News, Playlists, Following, Settings; Playlists/Following show empty states; News shows its grid or empty state.
 - [ ] Every list view shows loading, empty and error states (try offline browse, empty transfers, empty library).
 - [ ] Bottom bar shows idle player, connection state, tuner bars and Connect/Disconnect.
 - [ ] Dark/light toggle persists; English/French toggle persists and every visible label updates, including wizard and settings.
@@ -52,7 +61,7 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] System `prefers-reduced-motion` disables pulsing/tuner animations.
 
 ## Known intentional limits at this phase
-- Playback, News, Playlists and Following are placeholders.
+- Playback, Playlists and Following are placeholders; News uses public metadata APIs and user feeds without a built-in feed subscription list.
 - Stored search result rows are not persisted across restarts; only search history metadata is kept.
 - UPnP port mapping is not implemented; open the configured listen port manually if needed.
 - Upload queue fairness is first-in-first-out by queue order.

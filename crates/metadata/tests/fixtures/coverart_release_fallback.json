@@ -1,0 +1,15 @@
+{
+  "release": "rel-fallback",
+  "images": [
+    {
+      "types": [
+        "Front"
+      ],
+      "front": true,
+      "image": "https://archive.org/download/example/front.jpg",
+      "thumbnails": {
+        "large": "https://archive.org/download/example/front-large.jpg"
+      }
+    }
+  ]
+}

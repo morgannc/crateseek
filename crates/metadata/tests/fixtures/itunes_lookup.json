@@ -1,0 +1,15 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "collection",
+      "collectionId": 1440833098,
+      "collectionName": "Discovery",
+      "artistName": "Daft Punk",
+      "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/example/100x100bb.jpg",
+      "previewUrl": "https://audio-ssl.itunes.apple.com/example.m4a",
+      "trackViewUrl": "https://music.apple.com/us/album/one-more-time/1440833098?i=1440833099",
+      "collectionViewUrl": "https://music.apple.com/us/album/discovery/1440833098"
+    }
+  ]
+}

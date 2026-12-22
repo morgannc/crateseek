@@ -3,7 +3,11 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AppError } from './bindings/AppError';
 import type { BackendEvent } from './bindings/BackendEvent';
 import type { Bootstrap } from './bindings/Bootstrap';
+import type { CoverImageDto } from './bindings/CoverImageDto';
+import type { CoverRefDto } from './bindings/CoverRefDto';
 import type { DownloadFileInput } from './bindings/DownloadFileInput';
+import type { GenreDto } from './bindings/GenreDto';
+import type { ReleaseDto } from './bindings/ReleaseDto';
 import type { ScanReportDto } from './bindings/ScanReportDto';
 import type { SearchFiltersDto } from './bindings/SearchFiltersDto';
 import type { SearchTabDto } from './bindings/SearchTabDto';
@@ -14,6 +18,7 @@ import type { TransferDto } from './bindings/TransferDto';
 export type { AppError } from './bindings/AppError';
 export type { BackendEvent } from './bindings/BackendEvent';
 export type { Bootstrap } from './bindings/Bootstrap';
+export type { CoverImageDto, CoverRefDto, GenreDto, ReleaseDto };
 export type { DownloadFileInput } from './bindings/DownloadFileInput';
 export type { FileDto } from './bindings/FileDto';
 export type { FolderContentsDto } from './bindings/FolderContentsDto';
@@ -134,6 +139,22 @@ export function scanShares(): Promise<ScanReportDto> {
 
 export function listSharedFiles(): Promise<ShareFileDto[]> {
   return call<ShareFileDto[]>('list_shared_files');
+}
+
+export function getNews(): Promise<ReleaseDto[]> {
+  return call<ReleaseDto[]>('get_news');
+}
+
+export function fetchCoverImage(provider: string, releaseId: string): Promise<CoverImageDto> {
+  return call<CoverImageDto>('fetch_cover_image', { provider, releaseId });
+}
+
+export function resolveGenre(filename: string): Promise<string> {
+  return call<string>('resolve_genre', { filename });
+}
+
+export function openExternal(url: string): Promise<void> {
+  return call<void>('open_external', { url });
 }
 
 export function onBackendEvents(handler: (events: BackendEvent[]) => void): Promise<UnlistenFn> {

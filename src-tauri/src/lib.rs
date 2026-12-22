@@ -2,8 +2,10 @@
 
 mod commands;
 mod dto;
+mod metadata_commands;
 
 use crateseek_core::{Database, Engine, KeyringStore};
+use crateseek_metadata::{MetadataConfig, MetadataService};
 use dto::BackendEvent;
 use serde::Serialize;
 use std::sync::Arc;
@@ -31,6 +33,7 @@ impl AppError {
 
 pub struct AppState {
     pub(crate) engine: Arc<Mutex<Engine>>,
+    pub(crate) metadata: Arc<MetadataService>,
     pub(crate) event_tx: mpsc::Sender<BackendEvent>,
 }
 
@@ -43,10 +46,18 @@ pub fn run() {
             let db =
                 tauri::async_runtime::block_on(Database::open(&data_dir.join("crateseek.db")))?;
             let engine = tauri::async_runtime::block_on(Engine::new(db, Arc::new(KeyringStore)))?;
+            let feed_urls = engine.settings().feed_urls.clone();
             let engine = Arc::new(Mutex::new(engine));
+            let cache_dir = app.path().app_cache_dir()?.join("metadata");
+            std::fs::create_dir_all(&cache_dir)?;
+            let metadata = Arc::new(MetadataService::new(MetadataConfig {
+                cache_dir,
+                feed_urls,
+            })?);
             let (event_tx, mut event_rx) = mpsc::channel::<BackendEvent>(256);
             app.manage(AppState {
                 engine: engine.clone(),
+                metadata,
                 event_tx: event_tx.clone(),
             });
 
@@ -113,6 +124,10 @@ pub fn run() {
             commands::browse_folder,
             commands::scan_shares,
             commands::list_shared_files,
+            metadata_commands::get_news,
+            metadata_commands::fetch_cover_image,
+            metadata_commands::resolve_genre,
+            metadata_commands::open_external,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

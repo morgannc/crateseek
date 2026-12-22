@@ -1,9 +1,10 @@
 use crate::dto::{
-    BackendEvent, Bootstrap, DownloadFileInput, ScanReportDto, SearchFiltersDto, SearchTabDto,
-    SettingsInput, SettingsView, ShareFileDto, TransferDto,
+    BackendEvent, Bootstrap, DownloadFileInput, GenreDto, ScanReportDto, SearchFiltersDto,
+    SearchTabDto, SettingsInput, SettingsView, ShareFileDto, TransferDto,
 };
 use crate::{AppError, AppState};
 use crateseek_core::{CoreError, Engine, resolve_server_addr};
+use crateseek_metadata::MetadataService;
 use crateseek_protocol::SharedFile;
 use tauri::State;
 
@@ -30,7 +31,10 @@ fn map_error(err: CoreError) -> AppError {
     AppError::new(code, err.to_string())
 }
 
-async fn build_bootstrap(engine: &Engine) -> Result<Bootstrap, CoreError> {
+async fn build_bootstrap(
+    engine: &Engine,
+    metadata: &MetadataService,
+) -> Result<Bootstrap, CoreError> {
     let settings = SettingsView::from_settings(
         engine.settings(),
         engine.password_saved(),
@@ -55,11 +59,17 @@ async fn build_bootstrap(engine: &Engine) -> Result<Bootstrap, CoreError> {
         .into_iter()
         .map(Into::into)
         .collect();
+    let genres = metadata
+        .taxonomy()
+        .into_iter()
+        .map(GenreDto::from)
+        .collect();
     Ok(Bootstrap {
         settings,
         searches,
         transfers,
         shared_files,
+        genres,
         connected: engine.is_connected(),
     })
 }
@@ -78,7 +88,9 @@ async fn emit_transfers(engine: &Engine, state: &AppState) {
 #[tauri::command]
 pub async fn bootstrap(state: State<'_, AppState>) -> Result<Bootstrap, AppError> {
     let engine = state.engine.lock().await;
-    build_bootstrap(&engine).await.map_err(map_error)
+    build_bootstrap(&engine, &state.metadata)
+        .await
+        .map_err(map_error)
 }
 
 #[tauri::command]
@@ -91,8 +103,13 @@ pub async fn save_settings(
         .update_settings(input.to_settings(), input.password)
         .await
         .map_err(map_error)?;
+    state
+        .metadata
+        .set_feed_urls(engine.settings().feed_urls.clone());
     engine.scan_shares().await.map_err(map_error)?;
-    let bootstrap = build_bootstrap(&engine).await.map_err(map_error)?;
+    let bootstrap = build_bootstrap(&engine, &state.metadata)
+        .await
+        .map_err(map_error)?;
     emit_transfers(&engine, &state).await;
     Ok(bootstrap)
 }

@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "id": 6001,
+      "title": "Homework",
+      "release_date": "1997-01-20",
+      "artist": {
+        "id": 27,
+        "name": "Daft Punk"
+      },
+      "cover": "https://api.deezer.com/album/6001/cover",
+      "cover_xl": "https://api.deezer.com/album/6001/cover_xl",
+      "link": "https://www.deezer.com/album/6001"
+    }
+  ],
+  "total": 1
+}

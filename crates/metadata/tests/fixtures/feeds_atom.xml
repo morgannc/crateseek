@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Label Feed</title>
+  <id>urn:uuid:feed-1</id>
+  <updated>2024-06-02T00:00:00Z</updated>
+  <entry>
+    <title>Discovery</title>
+    <link rel="alternate" href="https://example.com/atom/discovery"/>
+    <link rel="enclosure" href="https://cdn.example.com/discovery.mp3" type="audio/mpeg"/>
+    <id>urn:uuid:entry-1</id>
+    <updated>2024-05-20T10:15:00Z</updated>
+    <published>2024-05-19T10:15:00Z</published>
+    <author>
+      <name>Artist A</name>
+    </author>
+    <category term="House"/>
+  </entry>
+  <entry>
+    <title>Homework</title>
+    <link href="https://example.com/atom/homework"/>
+    <published>Tue, 21 May 2024 09:00:00 GMT</published>
+    <category label="Techno"/>
+  </entry>
+  <entry>
+    <link href="https://example.com/atom/no-title"/>
+    <updated>2024-05-22T00:00:00Z</updated>
+  </entry>
+</feed>

@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "id": 3135556,
+      "readable": true,
+      "title": "One More Time",
+      "duration": 320,
+      "isrc": "GBDUW0000059",
+      "link": "https://www.deezer.com/track/3135556",
+      "preview": "https://cdns-preview.dzcdn.net/stream/example.mp3",
+      "artist": {
+        "id": 27,
+        "name": "Daft Punk"
+      },
+      "album": {
+        "id": 302127,
+        "title": "Discovery"
+      }
+    }
+  ],
+  "total": 1
+}
