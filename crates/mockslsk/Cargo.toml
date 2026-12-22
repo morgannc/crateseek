@@ -4,3 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Test Soulseek server and peer"
+
+[dependencies]
+crateseek-protocol = { path = "../protocol", version = "0.1.0" }
+thiserror.workspace = true
+tokio.workspace = true

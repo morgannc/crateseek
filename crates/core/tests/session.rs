@@ -1,0 +1,184 @@
+use crateseek_core::{ClientConfig, CoreError, Session, SessionEvent, ShareIndex};
+use crateseek_mockslsk::{MockPeer, MockPeerConfig, MockServer, MockServerConfig, PeerMode};
+use crateseek_protocol::{
+    DistributedMessage, DistributedSearch, FileAttribute, PeerMessage, ServerResponse, ShareFolder,
+    SharedFile,
+};
+use std::time::Duration;
+
+fn test_shares() -> ShareIndex {
+    ShareIndex::new(vec![ShareFolder {
+        path: "Music\\Album".to_owned(),
+        files: vec![SharedFile {
+            path: "track.mp3".to_owned(),
+            size: 4242,
+            extension: String::new(),
+            attributes: vec![FileAttribute {
+                code: 0,
+                value: 320,
+            }],
+        }],
+    }])
+}
+
+async fn wait_for_search_result(
+    session: &mut Session,
+    token: u32,
+) -> crateseek_protocol::FileSearchResponse {
+    let result = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match session.next_event(Duration::from_secs(2)).await {
+                Ok(SessionEvent::SearchResult { response, .. }) if response.token == token => {
+                    return response;
+                }
+                Ok(_) => continue,
+                Err(err) => panic!("session error: {err}"),
+            }
+        }
+    })
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(_) => panic!("timed out waiting for search result"),
+    }
+}
+
+async fn run_search(peer_mode: PeerMode) {
+    let server = MockServer::start(MockServerConfig::new().with_user("alice", "secret"))
+        .await
+        .expect("mock server");
+    let peer = MockPeer::start(
+        MockPeerConfig::new("bob")
+            .with_mode(peer_mode)
+            .with_shares(test_shares().folders().to_vec()),
+    )
+    .await
+    .expect("mock peer");
+    server.register_peer(&peer);
+
+    let config = ClientConfig::new("alice", "secret", server.addr())
+        .with_listen_port(0)
+        .with_shares(test_shares());
+    let mut session = Session::connect(config).await.expect("connect");
+    match session
+        .next_event(Duration::from_secs(2))
+        .await
+        .expect("ready")
+    {
+        SessionEvent::Ready { motd, .. } => assert!(motd.contains("mock")),
+        other => panic!("unexpected first event: {other:?}"),
+    }
+
+    let token = session.search("track").await.expect("search");
+    let response = wait_for_search_result(&mut session, token).await;
+    assert_eq!(response.username, "bob");
+    assert_eq!(response.public_files.len(), 1);
+    assert_eq!(response.public_files[0].path, "track.mp3");
+    assert_eq!(response.public_files[0].size, 4242);
+}
+
+#[tokio::test]
+async fn login_search_get_result_direct() {
+    run_search(PeerMode::Direct).await;
+}
+
+#[tokio::test]
+async fn login_search_get_result_indirect() {
+    run_search(PeerMode::Indirect).await;
+}
+
+#[tokio::test]
+async fn login_rejected_reports_reason() {
+    let server = MockServer::start(MockServerConfig::new().with_user("alice", "secret"))
+        .await
+        .expect("mock server");
+    let config = ClientConfig::new("alice", "wrong", server.addr()).with_listen_port(0);
+    let error = match Session::connect(config).await {
+        Ok(_) => panic!("login must fail"),
+        Err(error) => error,
+    };
+    assert!(matches!(error, CoreError::LoginRejected { reason, .. } if reason == "INVALIDPASS"));
+
+    let server = MockServer::start(
+        MockServerConfig::new().with_login_failure("SVRFULL", Some("try later".to_owned())),
+    )
+    .await
+    .expect("mock server");
+    let config = ClientConfig::new("alice", "secret", server.addr()).with_listen_port(0);
+    let error = match Session::connect(config).await {
+        Ok(_) => panic!("login must fail"),
+        Err(error) => error,
+    };
+    assert!(matches!(
+        error,
+        CoreError::LoginRejected { reason, detail }
+            if reason == "SVRFULL" && detail.as_deref() == Some("try later")
+    ));
+}
+
+#[tokio::test]
+async fn embedded_distributed_search_is_answered() {
+    let server = MockServer::start(MockServerConfig::new().with_user("alice", "secret"))
+        .await
+        .expect("mock server");
+    let searcher = MockPeer::start(MockPeerConfig::new("dave"))
+        .await
+        .expect("mock peer");
+    server.register_peer(&searcher);
+
+    let config = ClientConfig::new("alice", "secret", server.addr())
+        .with_listen_port(0)
+        .with_shares(test_shares());
+    let mut session = Session::connect(config).await.expect("connect");
+    let _ = session
+        .next_event(Duration::from_secs(2))
+        .await
+        .expect("ready");
+
+    let encoded = DistributedMessage::Search(DistributedSearch::new("dave", 77, "track"))
+        .encode()
+        .expect("encode");
+    let response = ServerResponse::EmbeddedMessage {
+        distrib_code: encoded[0],
+        distrib_payload: encoded[1..].to_vec(),
+    };
+    server
+        .push_to_client("alice", response)
+        .await
+        .expect("push embedded message");
+
+    let event = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match session.next_event(Duration::from_secs(2)).await {
+                Ok(SessionEvent::DistributedSearch { from, token, query }) => {
+                    assert_eq!(from, "dave");
+                    assert_eq!(token, 77);
+                    assert_eq!(query, "track");
+                    break;
+                }
+                Ok(_) => continue,
+                Err(err) => panic!("session error: {err}"),
+            }
+        }
+    })
+    .await;
+    assert!(event.is_ok(), "distributed search event timed out");
+
+    let _ = session.next_event(Duration::from_secs(2)).await;
+    let received = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let messages = searcher.received_messages();
+            if let Some(PeerMessage::FileSearchResponse(resp)) = messages
+                .iter()
+                .find(|msg| matches!(msg, PeerMessage::FileSearchResponse(_)))
+            {
+                break resp.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("timed out waiting for search response");
+    assert_eq!(received.token, 77);
+    assert_eq!(received.public_files.len(), 1);
+}
