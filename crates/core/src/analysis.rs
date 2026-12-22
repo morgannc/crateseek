@@ -6,7 +6,6 @@ use sqlx::Row;
 use std::collections::HashSet;
 use std::path::Path;
 use tokio::io::AsyncReadExt;
-
 pub const BPM_SOURCE_TAG: &str = "tag";
 pub const BPM_SOURCE_PROVIDER: &str = "provider";
 pub const BPM_SOURCE_ANALYSIS: &str = "analysis";
@@ -36,11 +35,9 @@ pub struct BpmResolution {
     pub source: String,
     pub confidence: f64,
 }
-
 fn valid_bpm(value: Option<f64>) -> Option<f64> {
     value.filter(|bpm| bpm.is_finite() && *bpm > 0.0)
 }
-
 pub fn resolve_bpm(
     tag_bpm: Option<f64>,
     provider_bpm: Option<f64>,
@@ -71,7 +68,6 @@ pub fn resolve_bpm(
         confidence: analysis.bpm_confidence.unwrap_or(BPM_CONFIDENCE_ANALYSIS),
     })
 }
-
 pub async fn file_hash(path: &Path) -> Result<String, CoreError> {
     let mut file = tokio::fs::File::open(path).await?;
     let mut hasher = Sha256::new();
@@ -85,20 +81,17 @@ pub async fn file_hash(path: &Path) -> Result<String, CoreError> {
     }
     Ok(format!("{:x}", hasher.finalize()))
 }
-
 fn clean_owned(value: Option<String>) -> Option<String> {
     value
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
 }
-
 fn clean_ref(value: Option<&str>) -> Option<String> {
     value
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
 }
-
 fn validate_analysis(bpm: Option<f64>, confidence: Option<f64>) -> Result<(), CoreError> {
     if let Some(bpm) = bpm
         && (!bpm.is_finite() || bpm <= 0.0)
@@ -116,7 +109,6 @@ fn validate_analysis(bpm: Option<f64>, confidence: Option<f64>) -> Result<(), Co
     }
     Ok(())
 }
-
 fn analysis_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<TrackAnalysis, CoreError> {
     Ok(TrackAnalysis {
         file_hash: row.try_get("file_hash")?,
@@ -270,6 +262,18 @@ impl AnalysisStore {
         .await?;
         Ok(())
     }
+    pub async fn mark_attempted(&self, file_hash: &str) -> Result<(), CoreError> {
+        let file_hash = file_hash.trim();
+        if file_hash.is_empty() {
+            return Err(CoreError::InvalidInput("file hash is required".to_owned()));
+        }
+        sqlx::query("INSERT OR IGNORE INTO track_analysis (file_hash, updated_at) VALUES (?, ?)")
+            .bind(file_hash)
+            .bind(now_seconds())
+            .execute(self.db.pool())
+            .await?;
+        Ok(())
+    }
     pub async fn set_manual(
         &self,
         local_path: &str,
@@ -376,7 +380,7 @@ impl AnalysisStore {
                 break;
             }
             let path: String = row.try_get("local_path")?;
-            if !seen.insert(path.clone()) || is_partial_path(&path) {
+            if !seen.insert(path.clone()) || !crate::shares::is_analyzable_path(&path) {
                 continue;
             }
             let Ok(metadata) = tokio::fs::metadata(&path).await else {
@@ -389,10 +393,4 @@ impl AnalysisStore {
         }
         Ok(out)
     }
-}
-
-fn is_partial_path(path: &str) -> bool {
-    Path::new(path)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("part"))
 }

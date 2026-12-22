@@ -78,6 +78,42 @@ async fn incremental_scan_indexes_metadata_and_removes_deleted() {
 }
 
 #[tokio::test]
+async fn scan_skips_hidden_and_windows_sidecar_files_and_avoids_bad_probes() {
+    let db = Database::in_memory().await.expect("db");
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path().join("share");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("sample.mp3"), b"not really audio").unwrap();
+    std::fs::write(root.join("sample.mp3:Zone.Identifier"), b"[ZoneTransfer]").unwrap();
+    std::fs::write(root.join(".hidden"), b"hidden").unwrap();
+    std::fs::write(root.join("desktop.ini"), b"ini").unwrap();
+    std::fs::write(root.join("Thumbs.db"), b"db").unwrap();
+    std::fs::write(root.join("notes.TXT"), b"hello").unwrap();
+    let report = scan_shares(&db, std::slice::from_ref(&root))
+        .await
+        .expect("scan");
+    assert_eq!(report.total, 2);
+    let rows = db.list_shared_files().await.expect("rows");
+    let paths: Vec<&str> = rows.iter().map(|row| row.path.as_str()).collect();
+    assert_eq!(paths.len(), 2);
+    assert!(paths.iter().any(|path| path.ends_with("sample.mp3")));
+    let notes = rows
+        .iter()
+        .find(|row| row.path.ends_with("notes.TXT"))
+        .expect("notes row");
+    assert_eq!(notes.format.as_deref(), Some("txt"));
+    assert!(notes.duration.is_none());
+    assert!(notes.bitrate.is_none());
+    assert!(notes.title.is_none());
+    assert!(notes.artist.is_none());
+    assert!(notes.album.is_none());
+    assert!(!rows.iter().any(|row| row.path.contains(".hidden")));
+    assert!(!rows.iter().any(|row| row.path.contains(':')));
+    assert!(!rows.iter().any(|row| row.path.ends_with("desktop.ini")));
+    assert!(!rows.iter().any(|row| row.path.ends_with("Thumbs.db")));
+}
+
+#[tokio::test]
 async fn share_paths_reject_traversal_and_sanitize_downloads() {
     let db = Database::in_memory().await.expect("db");
     let temp = tempfile::tempdir().expect("temp");

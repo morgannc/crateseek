@@ -51,6 +51,19 @@ fn parse_key_tag(value: &str) -> Option<String> {
     }
 }
 
+pub fn is_audio_extension(extension: &str) -> bool {
+    matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "mp3" | "flac" | "wav" | "ogg" | "oga" | "m4a" | "aac" | "mp4" | "alac" | "mka" | "mkv"
+    )
+}
+
+pub fn is_audio_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(is_audio_extension)
+}
+
 pub fn probe_audio(path: &Path) -> AudioMetadata {
     let extension = path
         .extension()

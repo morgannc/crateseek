@@ -4,7 +4,7 @@ use crate::share::ShareIndex;
 use crateseek_audio::probe_audio;
 use crateseek_protocol::{FileAttribute, ShareFolder, SharedFile};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -145,6 +145,12 @@ fn scan_filesystem(
             if !entry.file_type().is_file() {
                 continue;
             }
+            let Some(file_name) = entry.file_name().to_str() else {
+                continue;
+            };
+            if !is_shareable_file_name(file_name) {
+                continue;
+            }
             let Ok(meta) = entry.metadata() else {
                 continue;
             };
@@ -193,7 +199,18 @@ fn scan_filesystem(
                 });
                 continue;
             }
-            let metadata = probe_audio(entry.path());
+            let metadata = if crateseek_audio::is_audio_path(entry.path()) {
+                probe_audio(entry.path())
+            } else {
+                crateseek_audio::AudioMetadata {
+                    format: entry
+                        .path()
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .map(str::to_ascii_lowercase),
+                    ..Default::default()
+                }
+            };
             entries.push(ScannedEntry {
                 path,
                 local_path,
@@ -210,6 +227,29 @@ fn scan_filesystem(
         }
     }
     Ok(entries)
+}
+
+pub fn is_shareable_file_name(name: &str) -> bool {
+    if name.starts_with('.') || name.contains(':') {
+        return false;
+    }
+    !matches!(
+        name.to_ascii_lowercase().as_str(),
+        "desktop.ini" | "thumbs.db"
+    )
+}
+
+pub(crate) fn is_analyzable_path(path: &str) -> bool {
+    let path = Path::new(path);
+    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
+    if extension.eq_ignore_ascii_case("part") || !crateseek_audio::is_audio_extension(extension) {
+        return false;
+    }
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(is_shareable_file_name)
 }
 
 pub fn sanitize_component(value: &str) -> String {

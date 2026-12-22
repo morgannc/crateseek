@@ -233,6 +233,7 @@ async fn save_outcome(
     analysis
         .record_file_hash(local_path, &outcome.file_hash, outcome.size, outcome.mtime)
         .await?;
+    analysis.mark_attempted(&outcome.file_hash).await?;
     let manual_bpm = existing.as_ref().and_then(|row| row.bpm_source.as_deref())
         == Some(crateseek_core::BPM_SOURCE_MANUAL);
     let manual_key =

@@ -291,6 +291,70 @@ async fn pending_detection_excludes_partial_and_non_files_and_handles_stale_mapp
     );
 }
 
+#[tokio::test]
+async fn attempted_files_stop_pending_until_size_or_mtime_changes_and_non_audio_skipped() {
+    let temp = tempfile::tempdir().expect("temp");
+    let failed = temp.path().join("failed.mp3");
+    let text = temp.path().join("notes.txt");
+    let hidden = temp.path().join(".hidden.mp3");
+    let sidecar = temp.path().join("sample.mp3:Zone.Identifier");
+    for path in [&failed, &text, &hidden, &sidecar] {
+        write_file(path, b"abc").await;
+    }
+    let db = Database::in_memory().await.expect("db");
+    let store = AnalysisStore::new(db.clone());
+    let failed_str = failed.to_string_lossy().to_string();
+    let rows = vec![
+        shared_row("1", &failed_str, 3, 10),
+        shared_row("2", &text.to_string_lossy(), 3, 10),
+        shared_row("3", &hidden.to_string_lossy(), 3, 10),
+        shared_row("4", &sidecar.to_string_lossy(), 3, 10),
+    ];
+    db.upsert_shared_files(&rows).await.expect("shared");
+    assert_eq!(
+        store.pending_shared_files(10).await.expect("pending"),
+        vec![failed_str.clone()]
+    );
+    store
+        .record_file_hash(&failed_str, "failed-hash", 3, 10)
+        .await
+        .expect("hash");
+    store
+        .mark_attempted("failed-hash")
+        .await
+        .expect("mark attempted");
+    let attempted = store
+        .get_by_hash("failed-hash")
+        .await
+        .expect("get")
+        .expect("row");
+    assert!(attempted.bpm.is_none());
+    assert!(attempted.key_name.is_none());
+    assert!(
+        store
+            .pending_shared_files(10)
+            .await
+            .expect("pending after")
+            .is_empty()
+    );
+    let changed = vec![shared_row("1", &failed_str, 4, 10)];
+    db.upsert_shared_files(&changed)
+        .await
+        .expect("changed size");
+    assert_eq!(
+        store.pending_shared_files(10).await.expect("pending size"),
+        vec![failed_str.clone()]
+    );
+    let changed_mtime = vec![shared_row("1", &failed_str, 3, 11)];
+    db.upsert_shared_files(&changed_mtime)
+        .await
+        .expect("changed mtime");
+    assert_eq!(
+        store.pending_shared_files(10).await.expect("pending mtime"),
+        vec![failed_str]
+    );
+}
+
 fn analysis(bpm: Option<f64>, source: Option<&str>, confidence: Option<f64>) -> TrackAnalysis {
     TrackAnalysis {
         file_hash: "hash".to_owned(),

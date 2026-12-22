@@ -68,6 +68,46 @@ fn key_choice_prefers_tag_and_falls_back_to_local_analysis() {
 }
 
 #[tokio::test]
+async fn empty_outcome_marks_attempted_without_spamming_pending() {
+    use crateseek_core::{Database, Engine, MemoryPasswordStore};
+    let engine = Arc::new(Mutex::new(
+        Engine::new(
+            Database::in_memory().await.expect("db"),
+            Arc::new(MemoryPasswordStore::available()),
+        )
+        .await
+        .expect("engine"),
+    ));
+    let (tx, _rx) = mpsc::channel(4);
+    let cancel = AtomicBool::new(false);
+    let outcome = AnalyzedFile {
+        file_hash: "failed-hash".into(),
+        size: 10,
+        mtime: 20,
+        bpm: None,
+        bpm_source: None,
+        bpm_confidence: None,
+        key_name: None,
+        key_camelot: None,
+        key_source: None,
+        key_confidence: None,
+    };
+    save_outcome(&engine, &tx, "Music/broken.mp3", outcome, &cancel)
+        .await
+        .expect("save attempted");
+    let guard = engine.lock().await;
+    let analysis = guard.analysis();
+    let stored = analysis
+        .get_by_hash("failed-hash")
+        .await
+        .expect("lookup")
+        .expect("row");
+    assert!(stored.bpm.is_none());
+    assert!(stored.key_name.is_none());
+    drop(guard);
+}
+
+#[tokio::test]
 async fn canceled_outcome_is_skipped_before_save() {
     use crateseek_core::{Database, Engine, MemoryPasswordStore};
     let engine = Arc::new(Mutex::new(
