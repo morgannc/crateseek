@@ -69,13 +69,14 @@ impl Engine {
         self.active_downloads.insert(id, cancel.clone());
         let manager = self.transfers.clone();
         let tx = self.transfer_tx.clone();
+        let progress = self.progress_tx.clone();
         tokio::spawn(async move {
             let outcome = match manager.get(id).await {
                 Ok(Some(record)) => {
                     let _ = manager
                         .update_state(id, &TransferState::Transferring, Some(record.offset), None)
                         .await;
-                    receive_download(stream, &record, cancel, &manager).await
+                    receive_download(stream, &record, cancel, &manager, Some(progress)).await
                 }
                 Ok(None) => Err(CoreError::NotFound("transfer".to_owned())),
                 Err(err) => Err(err),
@@ -99,6 +100,7 @@ impl Engine {
         self.active_uploads.insert(id, cancel.clone());
         let manager = self.transfers.clone();
         let tx = self.transfer_tx.clone();
+        let progress = self.progress_tx.clone();
         let speed_limit = self.settings.upload_speed_limit_kbps;
         tokio::spawn(async move {
             let outcome = match manager.get(id).await {
@@ -114,6 +116,7 @@ impl Engine {
                         cancel,
                         &manager,
                         id,
+                        Some(progress),
                     )
                     .await
                 }

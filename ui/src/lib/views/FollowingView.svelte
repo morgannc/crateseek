@@ -182,6 +182,16 @@
     <div class="banner ok" role="status">{notice}</div>
   {/if}
 
+  <details class="help" open>
+    <summary>{t('followingHelpTitle')}</summary>
+    <ul>
+      <li>{t('followingHelpProviders')}</li>
+      <li>{t('followingHelpFirstCheck')}</li>
+      <li>{t('followingHelpSchedule')}</li>
+      <li>{t('followingHelpManual')}</li>
+    </ul>
+  </details>
+
   {#if loading && follows.length === 0}
     <div class="state" aria-live="polite">
       <span class="pulse" aria-hidden="true"></span>
@@ -272,6 +282,26 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+  }
+  .help {
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .help summary {
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .help ul {
+    margin: 0.45rem 0 0;
+    padding-left: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
   }
   .follow-form {
     display: flex;

@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { SvelteMap } from 'svelte/reactivity';
   import { translateError, type TransferDto } from '../ipc';
   import { t } from '../i18n.svelte';
-  import { formatBytes, progressPercent } from '../format';
+  import { formatBytes, formatSpeed, progressPercent } from '../format';
+  import { TransferSpeedTracker } from '../transfer-speed';
   import type { TableAction, TableColumn, TableRow } from '../table';
   import VirtualTable from '../components/VirtualTable.svelte';
 
@@ -13,6 +15,9 @@
     on_resume,
     on_retry,
     on_cancel,
+    on_open_file,
+    on_reveal_file,
+    on_play,
   }: {
     transfers: TransferDto[];
     error: string | null;
@@ -21,10 +26,26 @@
     on_resume: (id: number) => void;
     on_retry: (id: number) => void;
     on_cancel: (id: number) => void;
+    on_open_file: (id: number) => void;
+    on_reveal_file: (id: number) => void;
+    on_play: (id: number) => void;
   } = $props();
 
   let selectedId = $state<number | null>(null);
   let selected = $derived(transfers.find((item) => item.id === selectedId) ?? null);
+  const speedTracker = new TransferSpeedTracker();
+  const speeds = new SvelteMap<number, number>();
+
+  $effect(() => {
+    const current = transfers;
+    const next = speedTracker.update(current, performance.now());
+    speeds.clear();
+    for (const [id, speed] of next) speeds.set(id, speed);
+  });
+
+  function isCompletedDownload(transfer: TransferDto): boolean {
+    return transfer.direction === 'download' && transfer.state === 'completed';
+  }
 
   function stateLabel(transfer: TransferDto): string {
     switch (transfer.state) {
@@ -49,12 +70,14 @@
     { label: t('colFile'), sortable: true, width: 'minmax(14rem, 2fr)' },
     { label: t('colSize'), sortable: true, align: 'right', width: '7rem' },
     { label: t('colProgress'), sortable: true, align: 'right', width: '12rem' },
+    { label: t('colSpeed'), sortable: true, align: 'right', width: '7.5rem' },
     { label: t('colState'), sortable: true, width: '10rem' },
   ]);
 
   let rows = $derived<TableRow[]>(
     transfers.map((item) => {
       const pct = progressPercent(item.offset, item.size);
+      const speed = item.state === 'transferring' ? formatSpeed(speeds.get(item.id)) : '—';
       const label =
         stateLabel(item) +
         (item.error ? ` — ${translateError({ code: 'TRANSFER', message: item.error })}` : '');
@@ -66,6 +89,7 @@
           fileName(item.remote_path),
           formatBytes(item.size),
           `${formatBytes(item.offset)} · ${pct}%`,
+          speed,
           label,
         ],
         raw: item,
@@ -92,6 +116,21 @@
     {
       label: t('cancelTransfer'),
       action: (row) => on_cancel((row.raw as TransferDto).id),
+    },
+    {
+      label: t('playerPlay'),
+      action: (row) => on_play((row.raw as TransferDto).id),
+      hidden: (row) => !isCompletedDownload(row.raw as TransferDto),
+    },
+    {
+      label: t('transferOpenFile'),
+      action: (row) => on_open_file((row.raw as TransferDto).id),
+      hidden: (row) => !isCompletedDownload(row.raw as TransferDto),
+    },
+    {
+      label: t('transferRevealFile'),
+      action: (row) => on_reveal_file((row.raw as TransferDto).id),
+      hidden: (row) => !isCompletedDownload(row.raw as TransferDto),
     },
   ]);
 </script>
@@ -131,6 +170,11 @@
         <button type="button" class="ghost" disabled={selected.state !== 'paused'} onclick={() => on_resume(selected.id)}>{t('resume')}</button>
         <button type="button" class="ghost" disabled={!['paused', 'failed'].includes(selected.state)} onclick={() => on_retry(selected.id)}>{t('retryTransfer')}</button>
         <button type="button" class="ghost danger-text" onclick={() => on_cancel(selected.id)}>{t('cancelTransfer')}</button>
+        {#if isCompletedDownload(selected)}
+          <button type="button" class="ghost" onclick={() => on_play(selected.id)}>{t('playerPlay')}</button>
+          <button type="button" class="ghost" onclick={() => on_open_file(selected.id)}>{t('transferOpenFile')}</button>
+          <button type="button" class="ghost" onclick={() => on_reveal_file(selected.id)}>{t('transferRevealFile')}</button>
+        {/if}
       </div>
     {:else}
       <span class="selected-label muted">{t('transfersNoSelection')}</span>

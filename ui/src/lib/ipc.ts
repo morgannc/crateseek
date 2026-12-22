@@ -134,6 +134,14 @@ export function cancelTransfer(id: number): Promise<TransferDto | null> {
   return call<TransferDto | null>('cancel_transfer', { id });
 }
 
+export function openTransferFile(id: number): Promise<void> {
+  return call<void>('open_transfer_file', { id });
+}
+
+export function revealTransferFile(id: number): Promise<void> {
+  return call<void>('reveal_transfer_file', { id });
+}
+
 export function browseUser(username: string): Promise<void> {
   return call<void>('browse_user', { username });
 }
@@ -234,6 +242,10 @@ export function addWishlistItem(input: NewWishlistItemInput): Promise<WishlistIt
   return call<WishlistItemDto>('add_wishlist_item', { input });
 }
 
+export function addWishlistFromSearch(path: string): Promise<WishlistItemDto> {
+  return call<WishlistItemDto>('add_wishlist_from_search', { path });
+}
+
 export function deleteWishlistItem(id: number): Promise<boolean> {
   return call<boolean>('delete_wishlist_item', { id });
 }
@@ -277,6 +289,10 @@ export function checkFollows(): Promise<NewReleaseEventDto[]> {
 
 export function playerPlayPlaylist(playlistId: number): Promise<PlayerStateDto> {
   return call<PlayerStateDto>('player_play_playlist', { playlistId });
+}
+
+export function playerPlayTransfer(id: number): Promise<PlayerStateDto> {
+  return call<PlayerStateDto>('player_play_transfer', { id });
 }
 
 export function playerPlayLocal(

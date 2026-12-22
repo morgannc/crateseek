@@ -14,6 +14,7 @@
   import { genreLabel, genreOptions } from '../genres';
   import { scoreTooltip } from '../phase5';
   import { filterSearchRows, groupByUser } from '../group-search';
+  import { splitSearchPath } from '../search-path';
   import type { TableAction, TableColumn, TableRow } from '../table';
   import VirtualTable from '../components/VirtualTable.svelte';
   import SearchForm from '../components/SearchForm.svelte';
@@ -31,6 +32,7 @@
     on_select,
     on_download,
     on_browse,
+    on_add_wishlist,
   }: {
     searches: SearchTabDto[];
     genres: GenreDto[];
@@ -43,10 +45,12 @@
     on_select: (id: number) => void;
     on_download: (username: string, path: string, size: number) => Promise<void>;
     on_browse: (username: string) => Promise<void>;
+    on_add_wishlist: (path: string) => Promise<void>;
   } = $props();
 
   let genreFilter = $state('all');
   let viewMode = $state<'flat' | 'grouped'>('flat');
+  let selectedId = $state<string | null>(null);
 
   const resolvedGenres = new SvelteMap<string, string>();
   const genreQueue = new GenreQueue({
@@ -63,7 +67,8 @@
 
   let columns = $derived<TableColumn[]>([
     { label: t('colUser'), sortable: true, width: '10rem' },
-    { label: t('colFile'), sortable: true, width: 'minmax(16rem, 2.4fr)' },
+    { label: t('colFolder'), sortable: true, width: 'minmax(8rem, 1.2fr)' },
+    { label: t('colFile'), sortable: true, width: 'minmax(10rem, 1.5fr)' },
     { label: t('colGenre'), sortable: true, width: '8rem' },
     { label: t('colSize'), sortable: true, align: 'right', width: '7rem' },
     { label: t('colBitrate'), sortable: true, align: 'right', width: '7rem' },
@@ -73,7 +78,7 @@
     { label: t('colScore'), sortable: true, align: 'right', width: '5rem' },
   ]);
 
-  const SCORE_COLUMN = 8;
+  const SCORE_COLUMN = 9;
 
   let rows = $derived.by((): TableRow[] => {
     const tab = activeTab;
@@ -83,13 +88,17 @@
     tab.results.forEach((item, index) => {
       const resolved = resolvedGenres.get(item.path);
       if (!matchesGenreFilter(resolved, genreFilter)) return;
+      const { folder, file } = splitSearchPath(item.path);
       const titles: (string | null | undefined)[] = columns.map(() => undefined);
+      titles[1] = folder || undefined;
+      titles[2] = item.path;
       titles[SCORE_COLUMN] = scoreTooltip(item.score, t);
       result.push({
         id: `${tab.id}-${item.username}-${item.path}-${index}`,
         cells: [
           item.username,
-          item.path,
+          folder,
+          file,
           genreLabel(resolved, genres, unknown),
           formatBytes(item.size),
           formatBitrate(item.bitrate),
@@ -107,6 +116,9 @@
 
   let filteredRows = $derived(filterSearchRows(rows, activeTab?.filters ?? null));
   let groups = $derived(groupByUser(filteredRows));
+  let selectedItem = $derived(
+    (filteredRows.find((row) => row.id === selectedId)?.raw as SearchResultDto | undefined) ?? null,
+  );
 
   const INITIAL_BATCH = 24;
 
@@ -136,6 +148,10 @@
     void on_browse(item.username);
   }
 
+  function addWishlistResult(item: SearchResultDto): void {
+    void on_add_wishlist(item.path);
+  }
+
   let actions = $derived<TableAction[]>([
     {
       label: t('download'),
@@ -149,6 +165,13 @@
       action: (row) => {
         const item = row.raw as SearchResultDto | undefined;
         if (item) browseResult(item);
+      },
+    },
+    {
+      label: t('searchAddWishlist'),
+      action: (row) => {
+        const item = row.raw as SearchResultDto | undefined;
+        if (item) addWishlistResult(item);
       },
     },
   ]);
@@ -227,6 +250,17 @@
     </div>
   </div>
 
+  {#if selectedItem}
+    <div class="selection-bar">
+      <span class="selected-name" title={selectedItem.path}>
+        {splitSearchPath(selectedItem.path).file}
+      </span>
+      <button type="button" class="ghost" onclick={() => addWishlistResult(selectedItem)}>
+        {t('searchAddWishlist')}
+      </button>
+    </div>
+  {/if}
+
   <div class="table-panel">
     {#if !activeTab}
       <div class="table-state">
@@ -238,6 +272,8 @@
         {columns}
         rows={filteredRows}
         {actions}
+        selected_id={selectedId}
+        on_select={(row) => (selectedId = row.id)}
         label={t('searchTitle')}
         loading={busy}
         empty_title={activeTab.stopped ? t('searchHistoryEmpty') : t('searchNoResults')}
@@ -257,6 +293,7 @@
         empty_hint={activeTab.stopped ? '' : t('searchNoResultsHint')}
         on_download={downloadResult}
         on_browse={browseResult}
+        on_add_wishlist={addWishlistResult}
       />
     {/if}
   </div>
@@ -271,6 +308,16 @@
     color: var(--muted);
   }
   .genre-bar { display: flex; align-items: flex-end; gap: 0.7rem; flex-wrap: wrap; }
+  .selection-bar { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+  .selected-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
   .view-toggle {
     display: inline-flex;
     border: 1px solid var(--line);

@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   playerStop: vi.fn(),
   playerSeek: vi.fn(),
   playerSetVolume: vi.fn(),
+  listWishlist: vi.fn(),
+  addWishlistItem: vi.fn(),
+  deleteWishlistItem: vi.fn(),
 }));
 
 vi.mock('./ipc', () => ({
@@ -30,6 +33,9 @@ vi.mock('./ipc', () => ({
   playerStop: mocks.playerStop,
   playerSeek: mocks.playerSeek,
   playerSetVolume: mocks.playerSetVolume,
+  listWishlist: mocks.listWishlist,
+  addWishlistItem: mocks.addWishlistItem,
+  deleteWishlistItem: mocks.deleteWishlistItem,
   translateError: (error: unknown) =>
     error instanceof Error ? error.message : String(error),
 }));
@@ -37,6 +43,7 @@ vi.mock('./ipc', () => ({
 import StatusBar from './components/StatusBar.svelte';
 import SearchView from './views/SearchView.svelte';
 import TransfersView from './views/TransfersView.svelte';
+import WishlistView from './views/WishlistView.svelte';
 
 const filters: SearchFiltersDto = {
   text: 'blue in green',
@@ -127,7 +134,8 @@ function makeSearchProps() {
     Promise.resolve(),
   );
   const on_browse = vi.fn((_username: string) => Promise.resolve());
-  return { on_start, on_stop, on_select, on_download, on_browse };
+  const on_add_wishlist = vi.fn((_path: string) => Promise.resolve());
+  return { on_start, on_stop, on_select, on_download, on_browse, on_add_wishlist };
 }
 
 beforeEach(() => {
@@ -215,8 +223,8 @@ describe('search smoke', () => {
 
     await user.click(group);
     expect(group.getAttribute('aria-expanded')).toBe('true');
-    const path = await screen.findByText('Music/Miles Davis/Blue in Green.flac');
-    expect(path).toBeTruthy();
+    expect(await screen.findByText('Blue in Green.flac')).toBeTruthy();
+    expect(screen.getByText('Music/Miles Davis')).toBeTruthy();
     const score = screen.getByText('92');
     expect(score.getAttribute('title')).toContain('Format/bitrate: 50/50');
 
@@ -228,6 +236,43 @@ describe('search smoke', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Browse user' }));
     expect(handlers.on_browse).toHaveBeenCalledWith('alice');
+    await user.click(screen.getByRole('button', { name: 'Add to wishlist' }));
+    expect(handlers.on_add_wishlist).toHaveBeenCalledWith(
+      'Music/Miles Davis/Blue in Green.flac',
+    );
+  });
+
+  it('shows folder and filename separately in flat view and adds to wishlist', async () => {
+    const user = userEvent.setup();
+    const handlers = makeSearchProps();
+    render(SearchView, {
+      props: {
+        searches: [searchTab],
+        genres: [{ id: 'jazz', label: 'Jazz' }],
+        active_id: 1,
+        busy: false,
+        error: null,
+        ...handlers,
+      },
+    });
+
+    expect(await screen.findByRole('columnheader', { name: /Folder/ })).toBeTruthy();
+    expect(screen.getByText('Music/Miles Davis')).toBeTruthy();
+    expect(screen.getByText('Blue in Green.flac')).toBeTruthy();
+
+    const row = screen.getByRole('row', { name: /alice/ });
+    await fireEvent.contextMenu(row);
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to wishlist' }));
+    await waitFor(() =>
+      expect(handlers.on_add_wishlist).toHaveBeenCalledWith(
+        'Music/Miles Davis/Blue in Green.flac',
+      ),
+    );
+
+    await user.click(row);
+    const addButton = await screen.findByRole('button', { name: 'Add to wishlist' });
+    await user.click(addButton);
+    await waitFor(() => expect(handlers.on_add_wishlist).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -238,6 +283,9 @@ describe('transfers smoke', () => {
     const on_resume = vi.fn((_id: number) => {});
     const on_retry = vi.fn((_id: number) => {});
     const on_cancel = vi.fn((_id: number) => {});
+    const on_open_file = vi.fn((_id: number) => {});
+    const on_reveal_file = vi.fn((_id: number) => {});
+    const on_play = vi.fn((_id: number) => {});
     render(TransfersView, {
       props: {
         transfers: [download],
@@ -247,6 +295,9 @@ describe('transfers smoke', () => {
         on_resume,
         on_retry,
         on_cancel,
+        on_open_file,
+        on_reveal_file,
+        on_play,
       },
     });
 
@@ -254,6 +305,7 @@ describe('transfers smoke', () => {
     expect(screen.getByText('Transferring')).toBeTruthy();
     expect(screen.getByText('5.00 MB')).toBeTruthy();
     expect(screen.getByText('2.00 MB · 40%')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
 
     await user.click(screen.getByText('Blue in Green.flac'));
     const pause = await screen.findByRole('button', { name: 'Pause' });
@@ -263,6 +315,68 @@ describe('transfers smoke', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(on_cancel).toHaveBeenCalledWith(7);
+    expect(screen.queryByRole('button', { name: 'Open file' })).toBeNull();
+  });
+
+  it('shows completed download actions in the action bar', async () => {
+    const user = userEvent.setup();
+    const on_open_file = vi.fn((_id: number) => {});
+    const on_reveal_file = vi.fn((_id: number) => {});
+    const on_play = vi.fn((_id: number) => {});
+    const completed: TransferDto = {
+      ...download,
+      id: 8,
+      state: 'completed',
+      offset: download.size,
+      local_path: '/downloads/Blue in Green.flac',
+    };
+    render(TransfersView, {
+      props: {
+        transfers: [completed],
+        error: null,
+        loading: false,
+        on_pause: vi.fn(),
+        on_resume: vi.fn(),
+        on_retry: vi.fn(),
+        on_cancel: vi.fn(),
+        on_open_file,
+        on_reveal_file,
+        on_play,
+      },
+    });
+
+    await user.click(screen.getByText('Blue in Green.flac'));
+    await user.click(await screen.findByRole('button', { name: 'Play' }));
+    await user.click(screen.getByRole('button', { name: 'Open file' }));
+    await user.click(screen.getByRole('button', { name: 'Show in folder' }));
+    expect(on_play).toHaveBeenCalledWith(8);
+    expect(on_open_file).toHaveBeenCalledWith(8);
+    expect(on_reveal_file).toHaveBeenCalledWith(8);
+  });
+});
+
+describe('wishlist smoke', () => {
+  it('renders the wishlist view and searches a saved item', async () => {
+    const user = userEvent.setup();
+    mocks.listWishlist.mockResolvedValue([
+      {
+        id: 1,
+        artist: 'Miles Davis',
+        title: 'Kind of Blue',
+        cover_provider: null,
+        cover_release_id: null,
+        note: null,
+        owned: false,
+        created_at: 1700000000,
+      },
+    ]);
+    const on_search = vi.fn();
+    render(WishlistView, { props: { transfers: [], on_search } });
+
+    expect(await screen.findByRole('heading', { name: 'Wishlist' })).toBeTruthy();
+    expect(await screen.findByText('Kind of Blue')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(on_search).toHaveBeenCalledWith('Miles Davis Kind of Blue');
   });
 });
 

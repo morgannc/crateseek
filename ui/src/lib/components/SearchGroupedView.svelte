@@ -6,6 +6,7 @@
   import { formatBitrate, formatDuration } from '../format';
   import { scoreTooltip } from '../phase5';
   import { setExpanded, toggleExpanded, type UserGroup } from '../group-search';
+  import { splitSearchPath } from '../search-path';
 
   let {
     groups,
@@ -15,6 +16,7 @@
     empty_hint,
     on_download,
     on_browse,
+    on_add_wishlist,
   }: {
     groups: UserGroup[];
     tab_id: number;
@@ -23,6 +25,7 @@
     empty_hint: string;
     on_download: (item: SearchResultDto) => void;
     on_browse: (item: SearchResultDto) => void;
+    on_add_wishlist: (item: SearchResultDto) => void;
   } = $props();
 
   const expanded = new SvelteSet<string>();
@@ -101,9 +104,15 @@
               <ul class="group-items">
                 {#each group.rows as row (row.id)}
                   {const item = $derived(row.raw as SearchResultDto)}
+                  {const parts = $derived(splitSearchPath(item.path))}
                   <li class="group-item">
                     <div class="item-main">
-                      <span class="item-path" title={item.path}>{item.path}</span>
+                      <span class="item-path" title={item.path}>
+                        {#if parts.folder}
+                          <span class="item-folder">{parts.folder}</span>
+                        {/if}
+                        <span class="item-file">{parts.file}</span>
+                      </span>
                       <span class="item-meta">{item.format ?? '—'}</span>
                       <span class="item-meta">{formatBitrate(item.bitrate)}</span>
                       <span class="item-meta">{formatDuration(item.duration)}</span>
@@ -121,6 +130,9 @@
                       </button>
                       <button type="button" class="action" onclick={() => on_browse(item)}>
                         {t('browseUser')}
+                      </button>
+                      <button type="button" class="action" onclick={() => on_add_wishlist(item)}>
+                        {t('searchAddWishlist')}
                       </button>
                     </div>
                   </li>
@@ -264,10 +276,24 @@
   .item-path {
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text);
+  }
+  .item-folder {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+  }
+  .item-file {
+    flex: none;
+    max-width: 70%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .item-meta {
     color: var(--muted);

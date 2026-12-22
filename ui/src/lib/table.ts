@@ -20,4 +20,5 @@ export interface TableAction {
   label: string;
   action: (row: TableRow) => void;
   disabled?: (row: TableRow) => boolean;
+  hidden?: (row: TableRow) => boolean;
 }

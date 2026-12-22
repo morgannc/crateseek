@@ -1,5 +1,5 @@
 mod follows;
-mod player;
+pub(crate) mod player;
 mod playlists;
 mod wishlist;
 

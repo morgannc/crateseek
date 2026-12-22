@@ -143,3 +143,48 @@ async fn wishlist_marks_matching_downloads_owned_once() {
             .owned
     );
 }
+
+#[tokio::test]
+async fn wishlist_add_from_search_path_parses_names() {
+    let db = Database::in_memory().await.expect("db");
+    let manager = WishlistManager::new(db);
+    let basic = manager
+        .add_from_search_path("Music\\Artist - Title.mp3")
+        .await
+        .expect("basic");
+    assert_eq!(basic.artist, "Artist");
+    assert_eq!(basic.title, "Title");
+    assert_eq!(basic.note, None);
+    assert_eq!(basic.cover_provider, None);
+    assert_eq!(basic.cover_release_id, None);
+
+    let numbered = manager
+        .add_from_search_path("Albums\\01 - Daft Punk - One More Time.flac")
+        .await
+        .expect("numbered");
+    assert_eq!(numbered.artist, "Daft Punk");
+    assert_eq!(numbered.title, "One More Time");
+
+    let title_only = manager
+        .add_from_search_path("Some Song.mp3")
+        .await
+        .expect("title only");
+    assert_eq!(title_only.artist, "Unknown");
+    assert_eq!(title_only.title, "Some Song");
+
+    let invalid = manager
+        .add_from_search_path("")
+        .await
+        .expect_err("empty title");
+    assert!(matches!(
+        invalid,
+        crateseek_core::CoreError::InvalidInput(_)
+    ));
+
+    let duplicates = manager
+        .add_from_search_path("Artist - Title.mp3")
+        .await
+        .expect("duplicate allowed");
+    assert_eq!(duplicates.artist, "Artist");
+    assert_eq!(manager.list().await.expect("list").len(), 4);
+}

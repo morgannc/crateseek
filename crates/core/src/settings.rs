@@ -1,7 +1,8 @@
 use crate::db::Database;
 use crate::error::CoreError;
+use crate::paths::{expand_tilde_with_home, home_dir};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const SETTINGS_KEY: &str = "app";
@@ -40,6 +41,17 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn normalize_paths(&mut self) {
+        self.normalize_paths_with_home(home_dir().as_deref());
+    }
+
+    fn normalize_paths_with_home(&mut self, home: Option<&Path>) {
+        self.download_dir = expand_tilde_with_home(&self.download_dir, home);
+        for folder in &mut self.share_folders {
+            *folder = expand_tilde_with_home(folder, home);
+        }
+    }
+
     pub fn validate(&self) -> Result<(), CoreError> {
         if self.username.trim().is_empty() {
             return Err(CoreError::InvalidInput("username is required".to_owned()));
@@ -202,9 +214,14 @@ impl SettingsStore {
     }
 
     pub async fn load(&self) -> Result<Settings, CoreError> {
+        self.load_with_home(home_dir().as_deref()).await
+    }
+
+    async fn load_with_home(&self, home: Option<&Path>) -> Result<Settings, CoreError> {
         match self.db.get_setting(SETTINGS_KEY).await? {
             Some(raw) => {
-                let settings: Settings = serde_json::from_str(&raw)?;
+                let mut settings: Settings = serde_json::from_str(&raw)?;
+                settings.normalize_paths_with_home(home);
                 Ok(settings)
             }
             None => Ok(Settings::default()),
@@ -212,8 +229,18 @@ impl SettingsStore {
     }
 
     pub async fn save(&self, settings: &Settings) -> Result<(), CoreError> {
-        settings.validate()?;
-        let raw = serde_json::to_string(settings)?;
+        self.save_with_home(settings, home_dir().as_deref()).await
+    }
+
+    async fn save_with_home(
+        &self,
+        settings: &Settings,
+        home: Option<&Path>,
+    ) -> Result<(), CoreError> {
+        let mut normalized = settings.clone();
+        normalized.normalize_paths_with_home(home);
+        normalized.validate()?;
+        let raw = serde_json::to_string(&normalized)?;
         self.db.set_setting(SETTINGS_KEY, &raw).await?;
         Ok(())
     }
@@ -240,6 +267,7 @@ impl SettingsStore {
 #[cfg(test)]
 mod tests {
     use super::Settings;
+    use std::path::PathBuf;
 
     fn valid_settings() -> Settings {
         Settings {
@@ -293,5 +321,79 @@ mod tests {
         let mut max_len = valid_settings();
         max_len.feed_urls = vec![format!("https://example.com/{}", "a".repeat(2028))];
         assert!(max_len.validate().is_ok());
+    }
+
+    fn temp_home() -> tempfile::TempDir {
+        tempfile::tempdir().expect("temp home")
+    }
+
+    #[tokio::test]
+    async fn load_and_save_normalize_tilde_paths_with_explicit_home() {
+        let temp = temp_home();
+        let home = temp.path();
+        let db = crate::db::Database::in_memory().await.expect("db");
+        let store = crate::settings::SettingsStore::new(
+            db.clone(),
+            std::sync::Arc::new(crate::settings::MemoryPasswordStore::available()),
+        );
+        let mut settings = valid_settings();
+        settings.download_dir = PathBuf::from("~/Downloads");
+        settings.share_folders = vec![PathBuf::from("~/Music"), PathBuf::from("/absolute")];
+        store
+            .save_with_home(&settings, Some(home))
+            .await
+            .expect("save");
+        let loaded = store.load_with_home(Some(home)).await.expect("load");
+        assert_eq!(loaded.download_dir, home.join("Downloads"));
+        assert_eq!(
+            loaded.share_folders,
+            vec![home.join("Music"), PathBuf::from("/absolute")]
+        );
+        let raw = db.get_setting("app").await.expect("raw").expect("stored");
+        assert!(!raw.contains("~/"));
+    }
+
+    #[tokio::test]
+    async fn load_normalizes_legacy_tilde_settings() {
+        let temp = temp_home();
+        let home = temp.path();
+        let db = crate::db::Database::in_memory().await.expect("db");
+        let mut settings = valid_settings();
+        settings.download_dir = PathBuf::from("~/Downloads");
+        settings.share_folders = vec![PathBuf::from("~/Music")];
+        let raw = serde_json::to_string(&settings).expect("json");
+        db.set_setting("app", &raw).await.expect("seed");
+        let store = crate::settings::SettingsStore::new(
+            db,
+            std::sync::Arc::new(crate::settings::MemoryPasswordStore::available()),
+        );
+        let loaded = store.load_with_home(Some(home)).await.expect("load");
+        assert_eq!(loaded.download_dir, home.join("Downloads"));
+        assert_eq!(loaded.share_folders, vec![home.join("Music")]);
+    }
+
+    #[tokio::test]
+    async fn normalized_tilde_share_folder_expands_and_scans() {
+        let temp = temp_home();
+        let home = temp.path();
+        let music = home.join("Music");
+        std::fs::create_dir_all(&music).expect("music");
+        std::fs::write(music.join("song.mp3"), b"audio").expect("song");
+        let mut settings = valid_settings();
+        settings.share_folders = vec![PathBuf::from("~/Music")];
+        settings.normalize_paths_with_home(Some(home));
+        assert_eq!(settings.share_folders, vec![music]);
+        let db = crate::db::Database::in_memory().await.expect("db");
+        let report = crate::shares::scan_shares(&db, &settings.share_folders)
+            .await
+            .expect("scan");
+        assert_eq!(report.added, 1);
+        let rows = db.list_shared_files().await.expect("rows");
+        assert_eq!(rows.len(), 1);
+        assert!(
+            rows[0]
+                .local_path
+                .starts_with(home.to_string_lossy().as_ref())
+        );
     }
 }

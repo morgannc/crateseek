@@ -75,6 +75,8 @@ pub struct Engine {
     session_password: Option<String>,
     transfer_tx: mpsc::Sender<TransferTaskEvent>,
     transfer_rx: mpsc::Receiver<TransferTaskEvent>,
+    progress_tx: mpsc::Sender<i64>,
+    progress_rx: mpsc::Receiver<i64>,
     active_downloads: HashMap<i64, Arc<AtomicBool>>,
     active_uploads: HashMap<i64, Arc<AtomicBool>>,
     download_tokens: HashMap<u32, i64>,
@@ -97,6 +99,7 @@ impl Engine {
         let follows = FollowManager::new(db.clone());
         let analysis = AnalysisStore::new(db.clone());
         let (transfer_tx, transfer_rx) = mpsc::channel(128);
+        let (progress_tx, progress_rx) = mpsc::channel(64);
         Ok(Self {
             db,
             settings_store,
@@ -111,6 +114,8 @@ impl Engine {
             session_password: None,
             transfer_tx,
             transfer_rx,
+            progress_tx,
+            progress_rx,
             active_downloads: HashMap::new(),
             active_uploads: HashMap::new(),
             download_tokens: HashMap::new(),
@@ -143,9 +148,10 @@ impl Engine {
 
     pub async fn update_settings(
         &mut self,
-        settings: Settings,
+        mut settings: Settings,
         password: Option<String>,
     ) -> Result<bool, CoreError> {
+        settings.normalize_paths();
         settings.validate()?;
         self.settings_store.save(&settings).await?;
         self.search.set_max_results(settings.max_search_results);
@@ -283,17 +289,20 @@ impl Engine {
             enum Poll {
                 Session(Result<SessionEvent, CoreError>),
                 Transfer(Option<TransferTaskEvent>),
+                Progress(Option<i64>),
                 Timeout,
             }
             let poll = if let Some(session) = self.session.as_mut() {
                 tokio::select! {
                     result = session.next_event(wait) => Poll::Session(result),
                     event = self.transfer_rx.recv() => Poll::Transfer(event),
+                    progress = self.progress_rx.recv() => Poll::Progress(progress),
                 }
             } else {
                 tokio::select! {
                     _ = tokio::time::sleep(wait) => Poll::Timeout,
                     event = self.transfer_rx.recv() => Poll::Transfer(event),
+                    progress = self.progress_rx.recv() => Poll::Progress(progress),
                 }
             };
             match poll {
@@ -314,6 +323,8 @@ impl Engine {
                     }
                 }
                 Poll::Transfer(None) => return Ok(None),
+                Poll::Progress(Some(_)) => return self.transfers_event().await,
+                Poll::Progress(None) => return Ok(None),
             }
         }
     }

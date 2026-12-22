@@ -2,7 +2,6 @@ import { enErrors, frErrors } from './i18n.errors';
 import { enPhase4, frPhase4 } from './i18n.phase4';
 import { enPhase5, frPhase5 } from './i18n.phase5';
 import { enPhase6, frPhase6 } from './i18n.phase6';
-
 export const en = {
   ...enPhase4,
   ...enPhase5,
@@ -200,9 +199,7 @@ export const en = {
   copied: 'Copied',
   unknownUser: 'Unknown user',
 } as const;
-
 export type TranslationKey = keyof typeof en;
-
 export const fr: Record<TranslationKey, string> = {
   ...frPhase4,
   ...frPhase5,

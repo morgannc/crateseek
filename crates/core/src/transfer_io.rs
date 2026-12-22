@@ -7,9 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::mpsc;
 
 const BUFFER_SIZE: usize = 16 * 1024;
 const PERSIST_EVERY: u64 = 64 * 1024;
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadOutcome {
@@ -31,6 +33,7 @@ pub async fn receive_download(
     record: &TransferRecord,
     cancel: Arc<AtomicBool>,
     manager: &TransferManager,
+    progress: Option<mpsc::Sender<i64>>,
 ) -> Result<DownloadOutcome, CoreError> {
     let partial = partial_path(&record.local_path);
     if let Some(parent) = partial.parent() {
@@ -59,6 +62,7 @@ pub async fn receive_download(
         .await?;
     let mut buffer = vec![0u8; BUFFER_SIZE];
     let mut last_persist = offset;
+    let mut last_progress: Option<tokio::time::Instant> = None;
     while offset < record.size {
         if cancel.load(Ordering::Relaxed) {
             manager.update_offset(record.id, offset).await?;
@@ -73,6 +77,10 @@ pub async fn receive_download(
         }
         file.write_all(&buffer[..read]).await?;
         offset += read as u64;
+        if last_progress.is_none_or(|last| last.elapsed() >= PROGRESS_INTERVAL) {
+            report_progress(&progress, record.id);
+            last_progress = Some(tokio::time::Instant::now());
+        }
         if offset.saturating_sub(last_persist) >= PERSIST_EVERY {
             file.flush().await?;
             manager.update_offset(record.id, offset).await?;
@@ -94,6 +102,12 @@ pub async fn receive_download(
         .update_state(record.id, &TransferState::Completed, Some(offset), None)
         .await?;
     Ok(DownloadOutcome::Completed { offset })
+}
+
+fn report_progress(progress: &Option<mpsc::Sender<i64>>, transfer_id: i64) {
+    if let Some(tx) = progress {
+        let _ = tx.try_send(transfer_id);
+    }
 }
 
 fn upload_target_elapsed(total_sent: u64, start_offset: u64, limit_kbps: u32) -> Duration {
@@ -118,6 +132,7 @@ async fn throttle_upload(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn send_upload(
     stream: TcpStream,
     local_path: &str,
@@ -126,6 +141,7 @@ pub async fn send_upload(
     cancel: Arc<AtomicBool>,
     manager: &TransferManager,
     transfer_id: i64,
+    progress: Option<mpsc::Sender<i64>>,
 ) -> Result<UploadOutcome, CoreError> {
     send_upload_stream(
         stream,
@@ -135,10 +151,12 @@ pub async fn send_upload(
         cancel,
         manager,
         transfer_id,
+        progress,
     )
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn send_upload_stream<S: AsyncRead + AsyncWrite + Unpin>(
     mut stream: S,
     local_path: &str,
@@ -147,6 +165,7 @@ async fn send_upload_stream<S: AsyncRead + AsyncWrite + Unpin>(
     cancel: Arc<AtomicBool>,
     manager: &TransferManager,
     transfer_id: i64,
+    progress: Option<mpsc::Sender<i64>>,
 ) -> Result<UploadOutcome, CoreError> {
     let mut offset_bytes = [0u8; 8];
     tokio::time::timeout(
@@ -165,6 +184,7 @@ async fn send_upload_stream<S: AsyncRead + AsyncWrite + Unpin>(
     let mut sent = offset.min(size);
     let start = tokio::time::Instant::now();
     let mut buffer = vec![0u8; BUFFER_SIZE];
+    let mut last_progress: Option<tokio::time::Instant> = None;
     while sent < size {
         if cancel.load(Ordering::Relaxed) {
             manager.update_offset(transfer_id, sent).await?;
@@ -178,6 +198,10 @@ async fn send_upload_stream<S: AsyncRead + AsyncWrite + Unpin>(
         }
         stream.write_all(&buffer[..read]).await?;
         sent += read as u64;
+        if last_progress.is_none_or(|last| last.elapsed() >= PROGRESS_INTERVAL) {
+            report_progress(&progress, transfer_id);
+            last_progress = Some(tokio::time::Instant::now());
+        }
         throttle_upload(sent, offset, speed_limit_kbps, start).await;
         if sent % PERSIST_EVERY < read as u64 {
             manager.update_offset(transfer_id, sent).await?;
@@ -224,5 +248,71 @@ mod tests {
             throttle_upload(64 * 1024, 0, limit, start).await;
         }
         assert!(start.elapsed() < Duration::from_millis(1));
+    }
+
+    #[tokio::test]
+    async fn upload_stream_reports_progress_during_multi_chunk_transfer() {
+        use crate::db::Database;
+        use tokio::io::AsyncReadExt;
+
+        let temp = tempfile::tempdir().expect("temp");
+        let source_path = temp.path().join("source.bin");
+        let data = vec![0x5Au8; BUFFER_SIZE * 3 + 100];
+        std::fs::write(&source_path, &data).expect("write source");
+        let db = Database::in_memory().await.expect("db");
+        let manager = TransferManager::new(db);
+        let record = manager
+            .enqueue_upload(
+                "bob",
+                "Music\\source.bin",
+                source_path.to_str().expect("path"),
+                data.len() as u64,
+            )
+            .await
+            .expect("enqueue");
+        let (client, mut server) = tokio::io::duplex(4096);
+        let (tx, mut rx) = mpsc::channel(8);
+        let local_path = record.local_path.clone();
+        let transfer_id = record.id;
+        let size = data.len() as u64;
+        let manager_clone = manager.clone();
+        let task = tokio::spawn(async move {
+            send_upload_stream(
+                client,
+                &local_path,
+                size,
+                None,
+                Arc::new(AtomicBool::new(false)),
+                &manager_clone,
+                transfer_id,
+                Some(tx),
+            )
+            .await
+        });
+        tokio::io::AsyncWriteExt::write_all(&mut server, &FileOffset { offset: 0 }.encode())
+            .await
+            .expect("offset");
+        let mut received = Vec::new();
+        let mut chunk = vec![0u8; 4096];
+        while received.len() < BUFFER_SIZE {
+            let read = server.read(&mut chunk).await.expect("read");
+            assert!(read > 0, "short read");
+            received.extend_from_slice(&chunk[..read]);
+        }
+        let progress_id = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("progress timeout")
+            .expect("progress channel");
+        assert_eq!(progress_id, transfer_id);
+        loop {
+            let read = server.read(&mut chunk).await.expect("read rest");
+            if read == 0 {
+                break;
+            }
+            received.extend_from_slice(&chunk[..read]);
+        }
+        let outcome = task.await.expect("join").expect("upload");
+        assert_eq!(outcome, UploadOutcome::Completed { bytes_sent: size });
+        assert_eq!(received, data);
     }
 }

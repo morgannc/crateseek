@@ -2,7 +2,7 @@
   import type { SettingsView } from '../ipc';
   import { t, type TranslationKey } from '../i18n.svelte';
 
-  type ViewName = 'search' | 'transfers' | 'browse' | 'library' | 'news' | 'playlists' | 'following' | 'settings';
+  type ViewName = 'search' | 'transfers' | 'browse' | 'library' | 'news' | 'playlists' | 'wishlist' | 'following' | 'settings';
 
   let {
     view,
@@ -21,6 +21,7 @@
     { id: 'library', label: 'navLibrary' },
     { id: 'news', label: 'navNews' },
     { id: 'playlists', label: 'navPlaylists' },
+    { id: 'wishlist', label: 'navWishlist' },
     { id: 'following', label: 'navFollowing' },
     { id: 'settings', label: 'navSettings' },
   ];

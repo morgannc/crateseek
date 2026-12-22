@@ -89,6 +89,14 @@ export const enPhase4 = {
   followingReleasesEmptyHint: 'Run a check to fetch releases.',
   followingReleasesLoadError: 'Could not load releases.',
   followingNew: 'New',
+  followingHelpTitle: 'How Following works',
+  followingHelpProviders:
+    'Follow an artist or label by provider ID: a MusicBrainz MBID from its musicbrainz.org URL, a Deezer or iTunes numeric artist ID. Labels are MusicBrainz only.',
+  followingHelpFirstCheck:
+    'The first check imports the back catalogue without sending notifications.',
+  followingHelpSchedule:
+    'Later checks run at launch and every 12 hours and mark new releases with a badge and an OS notification.',
+  followingHelpManual: 'Use Check now to refresh manually.',
   playerPause: 'Pause',
   playerStop: 'Stop',
   playerVolume: 'Volume',
@@ -192,6 +200,14 @@ export const frPhase4: Record<Phase4TranslationKey, string> = {
   followingReleasesEmptyHint: 'Lancez une vérification pour récupérer les sorties.',
   followingReleasesLoadError: 'Impossible de charger les sorties.',
   followingNew: 'Nouveau',
+  followingHelpTitle: 'Comment fonctionnent les suivis',
+  followingHelpProviders:
+    'Suivez un artiste ou un label par identifiant fournisseur : un MBID MusicBrainz depuis son URL musicbrainz.org, un identifiant numérique d’artiste Deezer ou iTunes. Les labels sont uniquement disponibles via MusicBrainz.',
+  followingHelpFirstCheck:
+    'La première vérification importe le catalogue existant sans envoyer de notification.',
+  followingHelpSchedule:
+    'Les vérifications suivantes ont lieu au lancement et toutes les 12 heures, et signalent les nouvelles sorties par un badge et une notification système.',
+  followingHelpManual: 'Utilisez Vérifier maintenant pour actualiser manuellement.',
   playerPause: 'Mettre en pause',
   playerStop: 'Arrêter',
   playerVolume: 'Volume',

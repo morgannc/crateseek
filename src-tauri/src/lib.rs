@@ -4,6 +4,7 @@ mod analysis_worker;
 mod commands;
 mod dto;
 mod follows_runner;
+mod local_commands;
 mod logging;
 mod login_error;
 mod metadata_commands;
@@ -193,6 +194,7 @@ pub fn run() {
             phase4_commands::export_playlist_m3u8,
             phase4_commands::list_wishlist,
             phase4_commands::add_wishlist_item,
+            phase4_commands::add_wishlist_from_search,
             phase4_commands::delete_wishlist_item,
             phase4_commands::list_follows,
             phase4_commands::add_follow,
@@ -214,6 +216,9 @@ pub fn run() {
             phase4_commands::player_stop,
             phase4_commands::player_seek,
             phase4_commands::player_set_volume,
+            local_commands::open_transfer_file,
+            local_commands::reveal_transfer_file,
+            local_commands::player_play_transfer,
             phase5_commands::list_shared_analysis,
             phase5_commands::set_track_analysis,
             phase5_commands::analysis_status,

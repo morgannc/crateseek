@@ -7,7 +7,7 @@ use crate::{AppError, AppState};
 use crateseek_audio::{PlayerTrack, TrackSource, probe_audio};
 use tauri::State;
 
-async fn load_and_play(
+pub(crate) async fn load_and_play(
     state: &AppState,
     tracks: Vec<PlayerTrack>,
 ) -> Result<PlayerStateDto, AppError> {

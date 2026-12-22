@@ -2,15 +2,16 @@
   import { onMount } from 'svelte';
   import type { UnlistenFn } from '@tauri-apps/api/event';
   import {
-    bootstrap, browseFolder, browseUser, connect, disconnect, downloadFolder, enqueueDownload,
-    listSharedFiles, listTransfers, onBackendEvents, pauseTransfer, resumeTransfer, retryTransfer, cancelTransfer,
-    saveSettings, scanShares, startSearch, stopSearch, translateError, unlockAccount,
+    addWishlistFromSearch, bootstrap, browseFolder, browseUser, connect, disconnect, downloadFolder,
+    enqueueDownload, listSharedFiles, listTransfers, onBackendEvents, openTransferFile, pauseTransfer,
+    playerPlayTransfer, resumeTransfer, retryTransfer, cancelTransfer, revealTransferFile, saveSettings,
+    scanShares, startSearch, stopSearch, translateError, unlockAccount,
   } from './lib/ipc';
   import type {
     BackendEvent, Bootstrap, BrowseSharesDto, FileDto, GenreDto, ScanReportDto, SearchDeltaDto,
     SearchFiltersDto, SearchTabDto, SettingsInput, SettingsView as SettingsData, ShareFileDto, TransferDto,
   } from './lib/ipc';
-  import { initLocale, t } from './lib/i18n.svelte';
+  import { initLocale, t, type TranslationKey } from './lib/i18n.svelte';
   import { initTheme } from './lib/theme.svelte';
   import SearchView from './lib/views/SearchView.svelte';
   import TransfersView from './lib/views/TransfersView.svelte';
@@ -18,6 +19,7 @@
   import LibraryView from './lib/views/LibraryView.svelte';
   import NewsView from './lib/views/NewsView.svelte';
   import PlaylistsView from './lib/views/PlaylistsView.svelte';
+  import WishlistView from './lib/views/WishlistView.svelte';
   import FollowingView from './lib/views/FollowingView.svelte';
   import SettingsView from './lib/views/SettingsView.svelte';
   import Wizard from './lib/views/Wizard.svelte';
@@ -25,8 +27,9 @@
   import StatusBar from './lib/components/StatusBar.svelte';
   import PasswordPrompt from './lib/components/PasswordPrompt.svelte';
   import { requiresPasswordPrompt } from './lib/password';
+  import { splitSearchPath } from './lib/search-path';
 
-  type ViewName = 'search' | 'transfers' | 'browse' | 'library' | 'news' | 'playlists' | 'following' | 'settings';
+  type ViewName = 'search' | 'transfers' | 'browse' | 'library' | 'news' | 'playlists' | 'wishlist' | 'following' | 'settings';
 
   let view = $state<ViewName>('search');
   let settings = $state<SettingsData | null>(null);
@@ -211,6 +214,14 @@
     catch (error) { browseError = translateError(error); browseLoading = false; }
   }
 
+  async function handleAddWishlistFromSearch(path: string): Promise<void> {
+    globalError = null;
+    try {
+      await addWishlistFromSearch(path);
+      notice = t('wishlistAddedFromSearch', { path: splitSearchPath(path).file || path });
+    } catch (error) { globalError = translateError(error); }
+  }
+
   function handleSearchFromNews(query: string): void { searchPrefill = query; view = 'search'; }
 
   async function handleLoadFolder(username: string, folder: string): Promise<void> {
@@ -227,9 +238,9 @@
     } catch (error) { globalError = translateError(error); }
   }
 
-  async function transferAction(action: (id: number) => Promise<unknown>, id: number): Promise<void> {
+  async function transferAction(action: (id: number) => Promise<unknown>, id: number, messageKey?: TranslationKey): Promise<void> {
     globalError = null;
-    try { await action(id); }
+    try { await action(id); if (messageKey) notice = t(messageKey); }
     catch (error) { globalError = translateError(error); }
   }
 
@@ -314,6 +325,7 @@
             on_select={(id) => (activeSearch = id)}
             on_download={handleDownload}
             on_browse={handleBrowseUser}
+            on_add_wishlist={handleAddWishlistFromSearch}
           />
         {:else if view === 'transfers'}
           <TransfersView
@@ -324,6 +336,9 @@
             on_resume={(id) => void transferAction(resumeTransfer, id)}
             on_retry={(id) => void transferAction(retryTransfer, id)}
             on_cancel={(id) => void transferAction(cancelTransfer, id)}
+            on_play={(id) => void transferAction(playerPlayTransfer, id, 'transferPlaying')}
+            on_open_file={(id) => void transferAction(openTransferFile, id, 'transferOpened')}
+            on_reveal_file={(id) => void transferAction(revealTransferFile, id, 'transferRevealed')}
           />
         {:else if view === 'browse'}
           <BrowseView
@@ -356,12 +371,9 @@
         {:else if view === 'news'}
           <NewsView {genres} on_search={handleSearchFromNews} />
         {:else if view === 'playlists'}
-          <PlaylistsView
-            {settings}
-            {sharedFiles}
-            {transfers}
-            on_search={handleSearchFromNews}
-          />
+          <PlaylistsView {settings} {sharedFiles} {transfers} />
+        {:else if view === 'wishlist'}
+          <WishlistView {transfers} on_search={handleSearchFromNews} />
         {:else if view === 'following'}
           <FollowingView revision={followsRevision} />
         {/if}

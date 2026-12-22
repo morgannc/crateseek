@@ -80,6 +80,31 @@ impl WishlistManager {
         &self.db
     }
 
+    pub async fn add_from_search_path(&self, path: &str) -> Result<WishlistItem, CoreError> {
+        let parsed = parse_filename(path);
+        let artist = parsed
+            .artist
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("Unknown")
+            .to_owned();
+        let title = parsed.title.trim().to_owned();
+        if title.is_empty() {
+            return Err(CoreError::InvalidInput(
+                "wishlist title is required".to_owned(),
+            ));
+        }
+        self.add(&NewWishlistItem {
+            artist,
+            title,
+            cover_provider: None,
+            cover_release_id: None,
+            note: None,
+        })
+        .await
+    }
+
     pub async fn add(&self, item: &NewWishlistItem) -> Result<WishlistItem, CoreError> {
         let artist = item.artist.trim();
         let title = item.title.trim();

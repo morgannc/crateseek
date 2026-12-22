@@ -1,4 +1,6 @@
 export const enPhase6 = {
+  navWishlist: 'Wishlist',
+  colSpeed: 'Speed',
   searchViewMode: 'Results view',
   searchViewFlat: 'Flat',
   searchViewGrouped: 'Grouped by user',
@@ -11,11 +13,20 @@ export const enPhase6 = {
   searchGroupCollapseAll: 'Collapse all',
   searchGroupScore: 'Quality score',
   searchGroupActions: 'Result actions',
+  searchAddWishlist: 'Add to wishlist',
+  wishlistAddedFromSearch: 'Added to wishlist: {path}',
+  transferOpenFile: 'Open file',
+  transferRevealFile: 'Show in folder',
+  transferOpened: 'Opened file.',
+  transferRevealed: 'Revealed file in folder.',
+  transferPlaying: 'Playback started.',
 } as const;
 
 export type Phase6TranslationKey = keyof typeof enPhase6;
 
 export const frPhase6: Record<Phase6TranslationKey, string> = {
+  navWishlist: 'Liste de souhaits',
+  colSpeed: 'Vitesse',
   searchViewMode: 'Affichage des résultats',
   searchViewFlat: 'À plat',
   searchViewGrouped: 'Groupés par utilisateur',
@@ -28,4 +39,11 @@ export const frPhase6: Record<Phase6TranslationKey, string> = {
   searchGroupCollapseAll: 'Tout réduire',
   searchGroupScore: 'Score de qualité',
   searchGroupActions: 'Actions du résultat',
+  searchAddWishlist: 'Ajouter à la liste de souhaits',
+  wishlistAddedFromSearch: 'Ajouté à la liste de souhaits : {path}',
+  transferOpenFile: 'Ouvrir le fichier',
+  transferRevealFile: 'Afficher dans le dossier',
+  transferOpened: 'Fichier ouvert.',
+  transferRevealed: 'Fichier affiché dans le dossier.',
+  transferPlaying: 'Lecture lancée.',
 };

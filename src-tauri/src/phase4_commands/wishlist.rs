@@ -1,6 +1,6 @@
 use super::{
-    MAX_NOTE_CHARS, MAX_PROVIDER_CHARS, MAX_PROVIDER_ID_CHARS, MAX_TEXT_CHARS, clean_optional_text,
-    map_core_error, validate_id, validate_text,
+    MAX_NOTE_CHARS, MAX_PATH_CHARS, MAX_PROVIDER_CHARS, MAX_PROVIDER_ID_CHARS, MAX_TEXT_CHARS,
+    clean_optional_text, map_core_error, validate_id, validate_text,
 };
 use crate::dto::{NewWishlistItemInput, WishlistItemDto};
 use crate::{AppError, AppState};
@@ -30,6 +30,17 @@ fn validate_wishlist_input(input: NewWishlistItemInput) -> Result<NewWishlistIte
     })
 }
 
+fn validate_search_path(raw: &str) -> Result<String, AppError> {
+    let value = raw.trim();
+    if value.is_empty()
+        || value.chars().count() > MAX_PATH_CHARS
+        || value.chars().any(char::is_control)
+    {
+        return Err(AppError::new("INVALID_INPUT", "invalid search path"));
+    }
+    Ok(value.to_owned())
+}
+
 #[tauri::command]
 pub async fn list_wishlist(state: State<'_, AppState>) -> Result<Vec<WishlistItemDto>, AppError> {
     let engine = state.engine.lock().await;
@@ -45,6 +56,21 @@ pub async fn add_wishlist_item(
     let item = validate_wishlist_input(input)?;
     let engine = state.engine.lock().await;
     let added = engine.wishlist().add(&item).await.map_err(map_core_error)?;
+    Ok(added.into())
+}
+
+#[tauri::command]
+pub async fn add_wishlist_from_search(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<WishlistItemDto, AppError> {
+    let path = validate_search_path(&path)?;
+    let engine = state.engine.lock().await;
+    let added = engine
+        .wishlist()
+        .add_from_search_path(&path)
+        .await
+        .map_err(map_core_error)?;
     Ok(added.into())
 }
 
@@ -85,5 +111,16 @@ mod tests {
             note: Some("a".repeat(MAX_NOTE_CHARS + 1)),
         };
         assert!(validate_wishlist_input(long_note).is_err());
+    }
+
+    #[test]
+    fn validates_search_path() {
+        assert_eq!(
+            validate_search_path("  Music/Artist - Title.mp3  ").expect("valid"),
+            "Music/Artist - Title.mp3"
+        );
+        assert!(validate_search_path("   ").is_err());
+        assert!(validate_search_path("bad\npath").is_err());
+        assert!(validate_search_path(&"a".repeat(MAX_PATH_CHARS + 1)).is_err());
     }
 }

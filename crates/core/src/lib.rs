@@ -8,6 +8,7 @@ mod engine;
 mod error;
 mod follows;
 mod metadata_cache;
+mod paths;
 mod peer;
 mod playlist_import;
 mod playlist_m3u;
@@ -34,6 +35,7 @@ pub use follows::{
     FOLLOW_CHECK_INTERVAL_SECS, Follow, FollowKind, FollowManager, FollowRelease, NewReleaseEvent,
 };
 pub use metadata_cache::{MetadataCache, MetadataCacheEntry};
+pub use paths::{expand_tilde, expand_tilde_with_home, resolve_existing_path};
 pub use playlist_m3u::render_m3u8;
 pub use playlists::{NewPlaylistItem, Playlist, PlaylistItem, PlaylistManager};
 pub use score::{

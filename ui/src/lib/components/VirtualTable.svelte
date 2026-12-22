@@ -106,8 +106,12 @@
     }
   }
 
+  function menuActions(row: TableRow): TableAction[] {
+    return actions.filter((item) => !(item.hidden?.(row) ?? false));
+  }
+
   function menuDisabled(row: TableRow): boolean[] {
-    return actions.map((item) => item.disabled?.(row) ?? false);
+    return menuActions(row).map((item) => item.disabled?.(row) ?? false);
   }
 
   async function focusMenuItem(index: number) {
@@ -133,6 +137,7 @@
 
   async function openMenu(x: number, y: number, row: TableRow) {
     selectRow(row);
+    if (menuActions(row).length === 0) return;
     menu = {
       x: Math.max(0, Math.min(x, window.innerWidth - 200)),
       y: Math.max(0, Math.min(y, window.innerHeight - 220)),
@@ -172,7 +177,7 @@
 
   function activateMenuItem(index: number) {
     if (!menu) return;
-    const item = actions[index];
+    const item = menuActions(menu.row)[index];
     if (!item) return;
     const row = menu.row;
     if (item.disabled?.(row) ?? false) return;
@@ -347,7 +352,7 @@
     bind:this={menuEl}
     onkeydown={onMenuKey}
   >
-    {#each actions as item, index (item.label)}
+    {#each menuActions(menu.row) as item, index (item.label)}
       {const disabled = $derived(item.disabled?.(menu.row) ?? false)}
       <button
         type="button"

@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
 import { invoke } from '@tauri-apps/api/core';
-import { connect, isAppError, ping, translateError } from './ipc';
+import {
+  addWishlistFromSearch, connect, isAppError, openTransferFile, ping, playerPlayTransfer,
+  revealTransferFile, translateError,
+} from './ipc';
 import { setLocale, t } from './i18n.svelte';
 
 const invokeMock = vi.mocked(invoke);
@@ -162,6 +165,20 @@ describe('ipc rejections', () => {
       caught = error;
     }
     expect(translateError(caught)).toBe(expected());
+  });
+
+  it('forwards search wishlist, transfer file and player transfer wrappers', async () => {
+    invokeMock.mockResolvedValue(undefined);
+    await addWishlistFromSearch('Music/track.flac');
+    await openTransferFile(4);
+    await revealTransferFile(5);
+    await playerPlayTransfer(6);
+    expect(invokeMock).toHaveBeenNthCalledWith(1, 'add_wishlist_from_search', {
+      path: 'Music/track.flac',
+    });
+    expect(invokeMock).toHaveBeenNthCalledWith(2, 'open_transfer_file', { id: 4 });
+    expect(invokeMock).toHaveBeenNthCalledWith(3, 'reveal_transfer_file', { id: 5 });
+    expect(invokeMock).toHaveBeenNthCalledWith(4, 'player_play_transfer', { id: 6 });
   });
 
   it('keeps non-AppError rejections intact and falls back to localized generic', async () => {
