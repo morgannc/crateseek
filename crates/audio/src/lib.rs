@@ -10,6 +10,12 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, StandardTagKey};
 use symphonia::core::probe::Hint;
 
+mod player;
+pub use player::{
+    AudioError, MAX_QUEUE_LEN, PREVIEW_MAX_MS, PlaybackBackend, Player, PlayerState, PlayerTrack,
+    TrackInfo, TrackSource,
+};
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AudioMetadata {
     pub duration_ms: Option<u64>,

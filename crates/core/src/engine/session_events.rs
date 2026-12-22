@@ -1,5 +1,6 @@
 use super::*;
 use crate::transfer_io::{DownloadOutcome, UploadOutcome, receive_download, send_upload};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -135,7 +136,16 @@ impl Engine {
                 self.download_tokens
                     .retain(|key, value| *key != token || *value != id);
                 match outcome {
-                    Ok(DownloadOutcome::Completed { .. }) => {}
+                    Ok(DownloadOutcome::Completed { .. }) => {
+                        if let Some(record) = self.transfers.get(id).await?
+                            && let Err(error) = self
+                                .wishlist
+                                .mark_owned_for_download(Path::new(&record.local_path))
+                                .await
+                        {
+                            tracing::warn!(%error, "wishlist update after download failed");
+                        }
+                    }
                     Ok(DownloadOutcome::Paused { offset })
                     | Ok(DownloadOutcome::Cancelled { offset }) => {
                         let _ = token;

@@ -2,9 +2,12 @@
 
 mod commands;
 mod dto;
+mod follows_runner;
 mod metadata_commands;
+mod phase4_commands;
 
-use crateseek_core::{Database, Engine, KeyringStore};
+use crateseek_audio::Player;
+use crateseek_core::{Database, Engine, FOLLOW_CHECK_INTERVAL_SECS, KeyringStore};
 use crateseek_metadata::{MetadataConfig, MetadataService};
 use dto::BackendEvent;
 use serde::Serialize;
@@ -35,11 +38,13 @@ pub struct AppState {
     pub(crate) engine: Arc<Mutex<Engine>>,
     pub(crate) metadata: Arc<MetadataService>,
     pub(crate) event_tx: mpsc::Sender<BackendEvent>,
+    pub(crate) player: Arc<Mutex<Player>>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -55,10 +60,12 @@ pub fn run() {
                 feed_urls,
             })?);
             let (event_tx, mut event_rx) = mpsc::channel::<BackendEvent>(256);
+            let player = Arc::new(Mutex::new(Player::new()));
             app.manage(AppState {
                 engine: engine.clone(),
-                metadata,
+                metadata: metadata.clone(),
                 event_tx: event_tx.clone(),
+                player,
             });
 
             let engine_loop = engine.clone();
@@ -102,6 +109,29 @@ pub fn run() {
                     }
                 }
             });
+            let follow_app = app.handle().clone();
+            let follow_engine = engine.clone();
+            let follow_metadata = metadata.clone();
+            let follow_tx = event_tx.clone();
+            tauri::async_runtime::spawn(async move {
+                let interval_secs = u64::try_from(FOLLOW_CHECK_INTERVAL_SECS).unwrap_or(43_200);
+                let mut interval = tokio::time::interval(Duration::from_secs(interval_secs));
+                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    interval.tick().await;
+                    if let Err(error) = follows_runner::check_follows_once(
+                        &follow_app,
+                        &follow_engine,
+                        &follow_metadata,
+                        &follow_tx,
+                        follows_runner::unix_now(),
+                    )
+                    .await
+                    {
+                        tracing::warn!(%error, "follow check failed");
+                    }
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -126,8 +156,42 @@ pub fn run() {
             commands::list_shared_files,
             metadata_commands::get_news,
             metadata_commands::fetch_cover_image,
+            metadata_commands::resolve_release_preview,
             metadata_commands::resolve_genre,
             metadata_commands::open_external,
+            phase4_commands::list_playlists,
+            phase4_commands::create_playlist,
+            phase4_commands::rename_playlist,
+            phase4_commands::delete_playlist,
+            phase4_commands::get_playlist,
+            phase4_commands::add_playlist_item,
+            phase4_commands::add_playlist_local_file,
+            phase4_commands::remove_playlist_item,
+            phase4_commands::reorder_playlist_items,
+            phase4_commands::export_playlist_m3u8,
+            phase4_commands::list_wishlist,
+            phase4_commands::add_wishlist_item,
+            phase4_commands::delete_wishlist_item,
+            phase4_commands::list_follows,
+            phase4_commands::add_follow,
+            phase4_commands::remove_follow,
+            phase4_commands::list_follow_releases,
+            phase4_commands::mark_follow_seen,
+            phase4_commands::mark_all_follows_seen,
+            phase4_commands::follow_providers,
+            phase4_commands::check_follows,
+            phase4_commands::player_state,
+            phase4_commands::player_play_playlist,
+            phase4_commands::player_play_local,
+            phase4_commands::player_play_preview,
+            phase4_commands::player_pause,
+            phase4_commands::player_resume,
+            phase4_commands::player_toggle,
+            phase4_commands::player_next,
+            phase4_commands::player_previous,
+            phase4_commands::player_stop,
+            phase4_commands::player_seek,
+            phase4_commands::player_set_volume,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

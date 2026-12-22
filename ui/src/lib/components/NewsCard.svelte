@@ -1,7 +1,14 @@
 <script lang="ts">
-  import { openExternal, translateError, type ReleaseDto } from '../ipc';
+  import {
+    openExternal,
+    playerPlayPreview,
+    resolveReleasePreview,
+    translateError,
+    type ReleaseDto,
+  } from '../ipc';
   import { t } from '../i18n.svelte';
   import { isCoverDataUrl, loadCover } from '../covers';
+  import { canResolvePreviewSource } from '../phase4';
 
   let {
     release,
@@ -17,6 +24,32 @@
   let cover_url = $state<string | null>(null);
   let store_error = $state<string | null>(null);
   let opening_store = $state(false);
+  let preview_error = $state<string | null>(null);
+  let playing_preview = $state(false);
+  let resolved_preview_url = $state<string | null>(null);
+  const direct_preview_url = $derived(release.preview_url?.trim() || null);
+  const preview_url = $derived(direct_preview_url ?? resolved_preview_url);
+  const preview_available = $derived(Boolean(preview_url));
+
+  $effect(() => {
+    const direct = direct_preview_url;
+    const source = release.source;
+    const release_id = release.id.trim();
+    resolved_preview_url = null;
+    if (direct || !canResolvePreviewSource(source) || !release_id) return;
+    let cancelled = false;
+    void resolveReleasePreview(source, release_id)
+      .then((url) => {
+        if (cancelled) return;
+        resolved_preview_url = url?.trim() || null;
+      })
+      .catch(() => {
+        if (!cancelled) resolved_preview_url = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   $effect(() => {
     const cover = release.cover;
@@ -44,6 +77,20 @@
   function searchOnSoulseek(): void {
     if (!release.search_query.trim()) return;
     on_search(release.search_query);
+  }
+
+  async function playPreview(): Promise<void> {
+    const url = preview_url;
+    if (!url || playing_preview) return;
+    playing_preview = true;
+    preview_error = null;
+    try {
+      await playerPlayPreview(release.source, url, release.title, release.artist);
+    } catch (error) {
+      preview_error = translateError(error);
+    } finally {
+      playing_preview = false;
+    }
   }
 
   async function openStore(): Promise<void> {
@@ -105,6 +152,16 @@
       >
         {t('newsSearchSoulseek')}
       </button>
+      {#if preview_available}
+        <button
+          type="button"
+          class="ghost"
+          disabled={playing_preview}
+          onclick={() => void playPreview()}
+        >
+          {t('newsPreview')}
+        </button>
+      {/if}
       {#if release.store_url}
         <button type="button" class="ghost" disabled={opening_store} onclick={() => void openStore()}>
           {t('newsOpenStore')}
@@ -112,6 +169,9 @@
       {/if}
     </div>
 
+    {#if preview_error}
+      <p class="store-error" role="alert">{t('newsPreviewFailed')} {preview_error}</p>
+    {/if}
     {#if store_error}
       <p class="store-error" role="alert">{t('newsOpenStoreFailed')} {store_error}</p>
     {/if}

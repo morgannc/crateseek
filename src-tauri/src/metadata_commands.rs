@@ -1,4 +1,5 @@
 use crate::dto::{CoverImageDto, ReleaseDto};
+use crate::phase4_commands::{MAX_PROVIDER_CHARS, MAX_PROVIDER_ID_CHARS, validate_text};
 use crate::{AppError, AppState};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -9,7 +10,7 @@ use url::Url;
 const MAX_URL_CHARS: usize = 2048;
 const MAX_FILENAME_CHARS: usize = 2048;
 
-fn map_metadata_error(err: MetadataError) -> AppError {
+pub(crate) fn map_metadata_error(err: MetadataError) -> AppError {
     let code = match &err {
         MetadataError::InvalidInput(_) => "INVALID_INPUT",
         MetadataError::Timeout => "TIMEOUT",
@@ -41,6 +42,21 @@ pub async fn fetch_cover_image(
         .map_err(map_metadata_error)?;
     let encoded = STANDARD.encode(&image.bytes);
     Ok(CoverImageDto::from_image(image, encoded))
+}
+
+#[tauri::command]
+pub async fn resolve_release_preview(
+    state: State<'_, AppState>,
+    provider: String,
+    release_id: String,
+) -> Result<Option<String>, AppError> {
+    let provider = validate_text(&provider, MAX_PROVIDER_CHARS, "preview provider")?;
+    let release_id = validate_text(&release_id, MAX_PROVIDER_ID_CHARS, "release id")?;
+    state
+        .metadata
+        .release_preview_url(&provider, &release_id)
+        .await
+        .map_err(map_metadata_error)
 }
 
 #[tauri::command]

@@ -1,4 +1,7 @@
+import { enPhase4, frPhase4 } from './i18n.phase4';
+
 export const en = {
+  ...enPhase4,
   appName: 'Crateseek',
   tagline: 'Soulseek, tuned for discovery',
   navSearch: 'Search',
@@ -128,10 +131,10 @@ export const en = {
   newsGenre: 'Genre',
   playlistsTitle: 'Playlists',
   playlistsEmpty: 'No playlists yet',
-  playlistsEmptyHint: 'Playlists arrive with the playback update.',
+  playlistsEmptyHint: 'Create a playlist to collect local tracks.',
   followingTitle: 'Following',
   followingEmpty: 'Nobody followed yet',
-  followingEmptyHint: 'Follow artists to catch new releases later.',
+  followingEmptyHint: 'Follow artists or labels to catch new releases.',
   settingsTitle: 'Settings',
   settingsAccount: 'Account',
   settingsUsername: 'Username',
@@ -188,6 +191,7 @@ export const en = {
 export type TranslationKey = keyof typeof en;
 
 export const fr: Record<TranslationKey, string> = {
+  ...frPhase4,
   appName: 'Crateseek',
   tagline: 'Soulseek, réglé pour la découverte',
   navSearch: 'Recherche',
@@ -317,10 +321,10 @@ export const fr: Record<TranslationKey, string> = {
   newsGenre: 'Genre',
   playlistsTitle: 'Playlists',
   playlistsEmpty: 'Aucune playlist',
-  playlistsEmptyHint: 'Les playlists arriveront avec la lecture audio.',
+  playlistsEmptyHint: 'Créez une playlist pour rassembler vos pistes locales.',
   followingTitle: 'Suivis',
   followingEmpty: 'Aucun artiste suivi',
-  followingEmptyHint: 'Suivez des artistes pour repérer leurs sorties plus tard.',
+  followingEmptyHint: 'Suivez des artistes ou des labels pour repérer leurs sorties.',
   settingsTitle: 'Réglages',
   settingsAccount: 'Compte',
   settingsUsername: 'Nom d’utilisateur',

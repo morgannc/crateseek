@@ -269,6 +269,8 @@ impl MetadataProvider for FeedsProvider {
             genres: false,
             new_releases: true,
             artist_releases: false,
+            artist_releases_by_id: false,
+            label_releases: false,
         }
     }
 

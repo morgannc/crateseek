@@ -1,0 +1,24 @@
+{
+  "releases": [
+    {
+      "id": "rel-browse-1",
+      "title": "Alive 2007",
+      "date": "2007-11-19",
+      "artist-credit": [
+        {
+          "name": "Daft Punk",
+          "joinphrase": ""
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "V2960",
+          "label": {
+            "id": "label-browse-1",
+            "name": "Virgin"
+          }
+        }
+      ]
+    }
+  ]
+}

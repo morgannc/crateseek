@@ -37,3 +37,9 @@
 - Phase 1 fix: Default Soulseek server port is 2242 (`server.slsknet.org:2242`); mock share search responses carry full virtual paths.
 - Phase 2 fix: Upload speed limit KB/s means 1024 bytes per second; background share scan runs at startup and every 5 minutes when share folders exist.
 - Phase 3 fix: Deezer/MusicBrainz `new_releases` use the 6 h news cache TTL; normalizers strip known audio extensions; News empty state always offers Retry.
+- Phase 4: Playlists store local and downloaded paths; M3U8 export writes `#EXTM3U`/`#EXTINF` entries with paths relative to the destination directory (non-local items skipped, newlines sanitized).
+- Phase 4: Wishlist items are matched to completed downloads via metadata parsing/normalization/similarity and marked owned in the download completion hook; no periodic wishlist search runs.
+- Phase 4: Follows are keyed by kind/provider/provider_id with UNIQUE dedupe; releases are deduped per follow/provider/provider_id, first check records the back catalogue with `is_new=0`, later checks mark unseen releases new; checks run at launch and every 12 h with OS notifications and follow/release badges.
+- Phase 4: Label follow support verified against provider docs: MusicBrainz supports label release browsing by MBID; Deezer/iTunes expose artist releases but no label entity, so labels are restricted to MusicBrainz (capability flags drive the UI).
+- Phase 4: Provider 30 s previews are fetched and cached in Rust with a provider preview-host allowlist/byte cap and decoded from a bounded in-memory buffer (never loaded directly by the webview); release-level preview URLs are resolved from Deezer album tracks / iTunes song lookup so the UI can hide the button when none exists.
+- Phase 4: Media keys are not implemented; the spec says "if supported" and no cross-platform global media-key integration was added. Playlists+Wishlist share the Playlists sidebar entry; Following remains its own view.

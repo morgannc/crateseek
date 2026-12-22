@@ -193,6 +193,81 @@
   text-overflow: ellipsis;
 }
 
+.player-label.active {
+  color: var(--text);
+}
+
+.player-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-left: 0.35rem;
+  min-width: 0;
+  max-width: clamp(10rem, 30vw, 24rem);
+}
+
+.player-track {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.player-preview {
+  flex: none;
+  padding: 0.05rem 0.3rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: 600 0.58rem/1.4 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+
+.player-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.player-time {
+  flex: none;
+  font: 0.66rem/1 var(--font-mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.player-seek,
+.player-volume {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.player-seek {
+  width: 8rem;
+  max-width: 100%;
+  min-width: 4rem;
+}
+
+.player-volume {
+  width: 4.5rem;
+  margin-left: 0.35rem;
+}
+
+.player-seek:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.player-error {
+  font-size: 0.68rem;
+  color: var(--danger);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .status-right {
   display: flex;
   align-items: center;
@@ -286,5 +361,8 @@
   .nav-item { white-space: nowrap; }
   .status-bar { flex-wrap: wrap; }
   .player-label { display: none; }
+  .player-info { max-width: 12rem; }
+  .player-progress .player-seek { width: 5rem; }
+  .player-volume { width: 3.5rem; }
 }
 

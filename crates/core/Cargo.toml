@@ -7,6 +7,7 @@ description = "Crateseek core: session, peers, searches, transfers, shares, libr
 
 [dependencies]
 crateseek-audio = { path = "../audio", version = "0.1.0" }
+crateseek-metadata = { path = "../metadata", version = "0.1.0" }
 crateseek-protocol = { path = "../protocol", version = "0.1.0" }
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 serde.workspace = true
@@ -18,6 +19,7 @@ tracing.workspace = true
 walkdir = "3"
 
 [dev-dependencies]
+async-trait = "0.1.92"
 tokio = { workspace = true, features = ["test-util"] }
 crateseek-mockslsk = { path = "../mockslsk", version = "0.1.0" }
 sha2 = "0.10"

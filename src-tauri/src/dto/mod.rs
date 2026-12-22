@@ -4,11 +4,13 @@ use ts_rs::TS;
 
 mod browse;
 mod metadata;
+mod phase4;
 mod search;
 mod transfers;
 
 pub use browse::*;
 pub use metadata::*;
+pub use phase4::*;
 pub use search::*;
 pub use transfers::*;
 
@@ -125,6 +127,7 @@ pub struct BackendEvent {
     pub folder_contents: Option<FolderContentsDto>,
     pub message: Option<String>,
     pub connected: Option<bool>,
+    pub follows_new: Option<Vec<NewReleaseEventDto>>,
 }
 
 impl BackendEvent {
@@ -137,6 +140,7 @@ impl BackendEvent {
             folder_contents: None,
             message: None,
             connected: None,
+            follows_new: None,
         }
     }
 
@@ -155,6 +159,12 @@ impl BackendEvent {
     pub fn transfers(transfers: Vec<TransferDto>) -> Self {
         let mut event = Self::new("transfers");
         event.transfers = Some(transfers);
+        event
+    }
+
+    pub fn follows_new(events: Vec<NewReleaseEventDto>) -> Self {
+        let mut event = Self::new("follows_new");
+        event.follows_new = Some(events);
         event
     }
 

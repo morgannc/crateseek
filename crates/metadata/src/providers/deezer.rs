@@ -82,7 +82,20 @@ struct DeezerAlbumDetail {
     cover_xl: Option<String>,
     cover_big: Option<String>,
     cover: Option<String>,
+    preview: Option<String>,
     genres: Option<DeezerGenres>,
+    tracks: Option<DeezerAlbumTracks>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeezerAlbumTracks {
+    #[serde(default)]
+    data: Vec<DeezerAlbumTrack>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeezerAlbumTrack {
+    preview: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -188,6 +201,8 @@ impl MetadataProvider for DeezerProvider {
             genres: true,
             new_releases: true,
             artist_releases: true,
+            artist_releases_by_id: true,
+            label_releases: false,
         }
     }
 
@@ -233,6 +248,22 @@ impl MetadataProvider for DeezerProvider {
             .get_json(self.id(), &url, CacheKind::Metadata)
             .await?;
         Ok(non_empty(track.preview))
+    }
+
+    async fn release_preview_url(&self, release_id: &str) -> Result<Option<String>, MetadataError> {
+        let path = format!("/album/{}", encode_component(release_id));
+        let url = self.url(&path, &[]);
+        let album: DeezerAlbumDetail = self
+            .http
+            .get_json(self.id(), &url, CacheKind::Metadata)
+            .await?;
+        let track_preview = album.tracks.and_then(|tracks| {
+            tracks
+                .data
+                .into_iter()
+                .find_map(|track| non_empty(track.preview))
+        });
+        Ok(track_preview.or_else(|| non_empty(album.preview)))
     }
 
     async fn genres(&self, query: &TrackQuery) -> Result<Vec<String>, MetadataError> {
@@ -284,6 +315,26 @@ impl MetadataProvider for DeezerProvider {
             .into_iter()
             .filter_map(release_from_album)
             .take(limit.min(MAX_LIMIT))
+            .collect())
+    }
+
+    async fn artist_releases_by_id(&self, artist_id: &str) -> Result<Vec<Release>, MetadataError> {
+        let artist_id = artist_id.trim();
+        if artist_id.is_empty() {
+            return Ok(Vec::new());
+        }
+        let path = format!("/artist/{}/albums", encode_component(artist_id));
+        let limit = ARTIST_RELEASES_LIMIT.to_string();
+        let url = self.url(&path, &[("limit", &limit)]);
+        let response: SearchAlbumResponse = self
+            .http
+            .get_json(self.id(), &url, CacheKind::Metadata)
+            .await?;
+        Ok(response
+            .data
+            .into_iter()
+            .filter_map(release_from_album)
+            .take(ARTIST_RELEASES_LIMIT)
             .collect())
     }
 

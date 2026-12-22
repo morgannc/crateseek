@@ -4,7 +4,7 @@ use crate::genres::{Genre, map_genre, map_genres};
 use crate::http::{DEFAULT_TIMEOUT, HttpClient, MAX_RESPONSE_BYTES};
 use crate::matching::{match_track, normalize_artist, normalize_title, parse_filename};
 use crate::model::{GenreInfo, MatchResult, Release, TrackQuery};
-use crate::provider::MetadataProvider;
+use crate::provider::{MetadataProvider, ProviderCapabilities};
 use crate::providers::{
     CoverArtProvider, DeezerProvider, FeedsProvider, ItunesProvider, MusicBrainzProvider,
     normalized_search_query,
@@ -14,6 +14,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tracing::warn;
+
+mod preview;
 
 const MAX_NEWS: usize = 100;
 const MAX_ID_CHARS: usize = 512;
@@ -194,6 +196,62 @@ impl MetadataService {
         match_track(query, &candidates)
     }
 
+    pub fn supports_follow(&self, kind: &str, provider: &str) -> bool {
+        let kind = kind.trim();
+        let provider = provider.trim();
+        self.providers.iter().any(|candidate| {
+            candidate.id() == provider && follow_supported(&candidate.capabilities(), kind)
+        })
+    }
+
+    pub fn follow_providers(&self) -> Vec<(String, bool, bool)> {
+        self.providers
+            .iter()
+            .map(|provider| {
+                let caps = provider.capabilities();
+                (
+                    provider.id().to_string(),
+                    caps.artist_releases_by_id,
+                    caps.label_releases,
+                )
+            })
+            .filter(|(_, artist, label)| *artist || *label)
+            .collect()
+    }
+
+    pub async fn releases_for_follow(
+        &self,
+        kind: &str,
+        provider: &str,
+        id: &str,
+    ) -> Result<Vec<Release>, MetadataError> {
+        let kind = kind.trim();
+        let provider = provider.trim();
+        validate_identifier(provider, "provider")?;
+        validate_identifier(id, "follow id")?;
+        if !matches!(kind, "artist" | "label") {
+            return Err(MetadataError::InvalidInput(format!(
+                "invalid follow kind: {kind}"
+            )));
+        }
+        let provider_impl = self
+            .providers
+            .iter()
+            .find(|candidate| candidate.id() == provider)
+            .ok_or_else(|| {
+                MetadataError::InvalidInput(format!("follow provider not available: {provider}"))
+            })?;
+        if !follow_supported(&provider_impl.capabilities(), kind) {
+            return Err(MetadataError::InvalidInput(format!(
+                "follow kind not supported: {kind} by {provider}"
+            )));
+        }
+        match kind {
+            "artist" => provider_impl.artist_releases_by_id(id).await,
+            _ => provider_impl.label_releases(id).await,
+        }
+    }
+
     pub async fn fetch_cover_image(
         &self,
         provider: &str,
@@ -223,6 +281,14 @@ impl MetadataService {
             mime: mime.to_string(),
             bytes,
         })
+    }
+}
+
+fn follow_supported(capabilities: &ProviderCapabilities, kind: &str) -> bool {
+    match kind {
+        "artist" => capabilities.artist_releases_by_id,
+        "label" => capabilities.label_releases,
+        _ => false,
     }
 }
 

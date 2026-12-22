@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": 6101,
+      "title": "Alive 2007",
+      "release_date": "2007-11-19",
+      "artist": {
+        "id": 27,
+        "name": "Daft Punk"
+      }
+    }
+  ],
+  "total": 1
+}

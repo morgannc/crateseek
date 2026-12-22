@@ -60,3 +60,17 @@ Next: phase 3.
 - [x] Full gate passed after fixes: 137 Rust tests, 29 UI tests, clippy/deny/check/build green
 
 Next: phase 4.
+
+## Phase 4 — playlists, wishlists, follows, player (done)
+- [x] Core migration `0002_phase4.sql`: playlists, playlist_items, wishlist, follows, releases, metadata_cache (+ upgrade from phase-2 schema test)
+- [x] Playlists CRUD/reorder/local+download items/M3U8 export with relative paths (+ tests)
+- [x] Wishlist CRUD, search query, owned marking hooked to download completion, matching tests
+- [x] Follows dedupe/check logic (first check silent, 12 h due, new badge), provider-ID releases for Deezer/iTunes/MusicBrainz artists and MusicBrainz labels only (+ fixtures/tests)
+- [x] Audio player crate: queue, seek, volume, 30 s preview cap, local/preview bytes, headless tests
+- [x] Tauri phase 4 commands/DTOs, launch + 12 h follow checks, OS notification, player preview fetch + provider release preview resolution
+- [x] UI: Playlists+Wishlist tabs, Following with follow-level new badge, interactive player in StatusBar, preview button hidden when none, i18n en/fr
+- [x] Acceptance fixes: release preview resolution by provider release id for Deezer/iTunes, follow-level new badge, label limits documented
+- [x] Docs/decisions, full gate, acceptance, commit
+- Provider label limit verified: MusicBrainz supports label release browsing by MBID; Deezer artist albums exist but no label endpoint; iTunes artist lookup exists but no label entity. Media keys are not implemented in Phase 4 (optional "if supported"); documented in Manual tests.
+
+Next: phase 5.

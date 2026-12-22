@@ -1,5 +1,7 @@
 use crate::db::{Database, SharedFileRow};
 use crate::error::CoreError;
+use crate::follows::FollowManager;
+use crate::playlists::PlaylistManager;
 use crate::search::{SearchDelta, SearchFilters, SearchManager, SearchTab};
 use crate::session::{ClientConfig, Session, SessionEvent};
 use crate::settings::{PasswordStore, Settings, SettingsStore};
@@ -8,6 +10,7 @@ use crate::transfer_io::{DownloadOutcome, UploadOutcome};
 use crate::transfers::{
     TransferDirection as LocalDirection, TransferManager, TransferRecord, TransferState,
 };
+use crate::wishlist::WishlistManager;
 use crateseek_protocol::{ConnectionType, PeerMessage, ShareFolder, SharedFile};
 pub use resolver::{resolve_addr_str, resolve_server_addr};
 use std::collections::HashMap;
@@ -19,9 +22,11 @@ use tokio::sync::mpsc;
 
 mod network;
 mod peer_handlers;
+mod phase4;
 mod resolver;
 mod scan;
 mod session_events;
+mod transfers_ops;
 
 pub const DEFAULT_SERVER_ADDR: &str = "server.slsknet.org:2242";
 
@@ -60,6 +65,9 @@ pub struct Engine {
     settings: Settings,
     search: SearchManager,
     transfers: TransferManager,
+    playlists: PlaylistManager,
+    wishlist: WishlistManager,
+    follows: FollowManager,
     session: Option<Session>,
     session_password: Option<String>,
     transfer_tx: mpsc::Sender<TransferTaskEvent>,
@@ -81,6 +89,9 @@ impl Engine {
         search.load_history().await?;
         let transfers = TransferManager::new(db.clone());
         let _ = transfers.recover().await?;
+        let playlists = PlaylistManager::new(db.clone());
+        let wishlist = WishlistManager::new(db.clone());
+        let follows = FollowManager::new(db.clone());
         let (transfer_tx, transfer_rx) = mpsc::channel(128);
         Ok(Self {
             db,
@@ -88,6 +99,9 @@ impl Engine {
             settings,
             search,
             transfers,
+            playlists,
+            wishlist,
+            follows,
             session: None,
             session_password: None,
             transfer_tx,
@@ -254,103 +268,6 @@ impl Engine {
         )
         .await?;
         Ok(token)
-    }
-
-    pub async fn list_transfers(&self) -> Result<Vec<TransferRecord>, CoreError> {
-        self.transfers.list().await
-    }
-
-    pub async fn enqueue_download(
-        &mut self,
-        username: &str,
-        remote_path: &str,
-        size: u64,
-    ) -> Result<TransferRecord, CoreError> {
-        let record = self
-            .transfers
-            .enqueue_download(username, remote_path, size, &self.settings.download_dir)
-            .await?;
-        self.request_download(&record).await?;
-        self.transfers
-            .get(record.id)
-            .await?
-            .ok_or_else(|| CoreError::NotFound("transfer".to_owned()))
-    }
-
-    pub async fn download_folder(
-        &mut self,
-        username: &str,
-        files: &[SharedFile],
-    ) -> Result<Vec<TransferRecord>, CoreError> {
-        let records = self
-            .transfers
-            .enqueue_folder(username, files, &self.settings.download_dir)
-            .await?;
-        for record in &records {
-            self.request_download(record).await?;
-        }
-        Ok(records)
-    }
-
-    async fn request_download(&mut self, record: &TransferRecord) -> Result<(), CoreError> {
-        if self.session.is_none() {
-            return Ok(());
-        }
-        self.send_peer(
-            &record.username,
-            PeerMessage::QueueUpload {
-                path: record.remote_path.clone(),
-            },
-        )
-        .await?;
-        self.transfers
-            .update_state(
-                record.id,
-                &TransferState::Connecting,
-                Some(record.offset),
-                None,
-            )
-            .await?;
-        Ok(())
-    }
-
-    pub async fn retry_transfer(&mut self, id: i64) -> Result<Option<TransferRecord>, CoreError> {
-        let Some(record) = self.transfers.resume(id).await? else {
-            return Ok(None);
-        };
-        if record.direction == LocalDirection::Download && record.state == TransferState::Queued {
-            self.request_download(&record).await?;
-        } else if record.direction == LocalDirection::Upload {
-            self.start_queued_uploads().await?;
-        }
-        self.transfers.get(id).await
-    }
-
-    pub async fn pause_transfer(&mut self, id: i64) -> Result<Option<TransferRecord>, CoreError> {
-        if let Some(flag) = self
-            .active_downloads
-            .get(&id)
-            .or_else(|| self.active_uploads.get(&id))
-        {
-            flag.store(true, Ordering::Relaxed);
-        }
-        self.transfers.pause(id).await
-    }
-
-    pub async fn cancel_transfer(&mut self, id: i64) -> Result<Option<TransferRecord>, CoreError> {
-        if let Some(flag) = self.active_downloads.get(&id).cloned() {
-            flag.store(true, Ordering::Relaxed);
-        }
-        if let Some(flag) = self.active_uploads.get(&id).cloned() {
-            flag.store(true, Ordering::Relaxed);
-        }
-        self.download_tokens.retain(|_, value| *value != id);
-        self.upload_tokens.retain(|_, value| *value != id);
-        self.active_downloads.remove(&id);
-        self.active_uploads.remove(&id);
-        let record = self.transfers.cancel(id).await?;
-        self.start_queued_uploads().await?;
-        Ok(record)
     }
 
     pub async fn next_event(&mut self, wait: Duration) -> Result<Option<EngineEvent>, CoreError> {

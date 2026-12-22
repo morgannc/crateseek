@@ -1,0 +1,19 @@
+{
+  "id": 9001,
+  "title": "Track Preview Album",
+  "preview": "https://cdns-preview-album.dzcdn.net/stream/album.mp3",
+  "tracks": {
+    "data": [
+      {
+        "id": 1,
+        "title": "First Track",
+        "preview": "https://cdns-preview-d.dzcdn.net/stream/first.mp3"
+      },
+      {
+        "id": 2,
+        "title": "Second Track",
+        "preview": "https://cdns-preview-d.dzcdn.net/stream/second.mp3"
+      }
+    ]
+  }
+}

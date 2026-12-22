@@ -1,0 +1,18 @@
+{
+  "id": 9003,
+  "title": "No Preview Album",
+  "tracks": {
+    "data": [
+      {
+        "id": 1,
+        "title": "Missing Preview",
+        "preview": null
+      },
+      {
+        "id": 2,
+        "title": "Blank Preview",
+        "preview": "   "
+      }
+    ]
+  }
+}

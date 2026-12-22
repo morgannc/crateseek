@@ -51,6 +51,14 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] Search results resolve genre lazily for visible rows; genre column shows canonical labels or Unknown; filtering by a genre keeps unresolved rows visible until resolved and still works when metadata providers are unreachable (Unknown).
 - [ ] Settings feed URL validation rejects non-http(s), overlong and too many entries.
 
+## Playlists, wishlist, follows and player
+- [ ] Create/rename/reorder/delete a playlist, add a local audio file and a completed download, click Play, and export M3U8; open the export to confirm entries and relative paths resolve from its folder.
+- [ ] Add a wishlist item (artist/title, optional cover/note); click Search to prefill Soulseek; download a matching file with mockslsk and confirm the item is marked owned; non-matching downloads leave it unowned.
+- [ ] Follow a MusicBrainz artist and label by MBID, a Deezer/iTunes artist ID; confirm label is only allowed for MusicBrainz; first check adds back catalogue without notifications, a second check with a new fixture release shows a new badge and OS notification (if desktop notifications are available); reload and confirm dedupe.
+- [ ] With a provider preview available (News item / Deezer or iTunes release), click Play preview: audio streams from Rust, stops at 30 s, and the button is absent when no preview exists.
+- [ ] Player queue: play playlist, pause/resume, next/previous, seek, volume; confirm state/position update in the bottom bar and errors show without crashing (headless/no audio device case reports error).
+- [ ] Media keys: not wired in this phase (expected no global media-key response).
+
 ## Appearance and accessibility
 - [ ] Sidebar shows Search, Transfers, Browse, Library, News, Playlists, Following, Settings; Playlists/Following show empty states; News shows its grid or empty state.
 - [ ] Every list view shows loading, empty and error states (try offline browse, empty transfers, empty library).
@@ -61,7 +69,7 @@ Run these before releases with a dedicated test account. Never use a personal ac
 - [ ] System `prefers-reduced-motion` disables pulsing/tuner animations.
 
 ## Known intentional limits at this phase
-- Playback, Playlists and Following are placeholders; News uses public metadata APIs and user feeds without a built-in feed subscription list.
+- Playlists+Wishlist and Following are implemented; media keys are not wired. News uses public metadata APIs and user feeds without a built-in feed subscription list. Previews are capped at 30 s and buffered/cached in Rust.
 - Stored search result rows are not persisted across restarts; only search history metadata is kept.
 - UPnP port mapping is not implemented; open the configured listen port manually if needed.
 - Upload queue fairness is first-in-first-out by queue order.

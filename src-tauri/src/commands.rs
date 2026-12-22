@@ -8,7 +8,7 @@ use crateseek_metadata::MetadataService;
 use crateseek_protocol::SharedFile;
 use tauri::State;
 
-fn map_error(err: CoreError) -> AppError {
+pub(crate) fn map_error(err: CoreError) -> AppError {
     let code = match &err {
         CoreError::Protocol(_) => "PROTOCOL",
         CoreError::Io(_) => "IO",

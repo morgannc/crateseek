@@ -11,6 +11,8 @@ pub struct ProviderCapabilities {
     pub genres: bool,
     pub new_releases: bool,
     pub artist_releases: bool,
+    pub artist_releases_by_id: bool,
+    pub label_releases: bool,
 }
 
 #[async_trait]
@@ -43,6 +45,16 @@ pub trait MetadataProvider: Send + Sync {
         })
     }
 
+    async fn release_preview_url(
+        &self,
+        _release_id: &str,
+    ) -> Result<Option<String>, MetadataError> {
+        Err(MetadataError::Unsupported {
+            provider: self.id(),
+            capability: "release_preview_url",
+        })
+    }
+
     async fn genres(&self, _query: &TrackQuery) -> Result<Vec<String>, MetadataError> {
         Err(MetadataError::Unsupported {
             provider: self.id(),
@@ -61,6 +73,20 @@ pub trait MetadataProvider: Send + Sync {
         Err(MetadataError::Unsupported {
             provider: self.id(),
             capability: "artist_releases",
+        })
+    }
+
+    async fn artist_releases_by_id(&self, _artist_id: &str) -> Result<Vec<Release>, MetadataError> {
+        Err(MetadataError::Unsupported {
+            provider: self.id(),
+            capability: "artist_releases_by_id",
+        })
+    }
+
+    async fn label_releases(&self, _label_id: &str) -> Result<Vec<Release>, MetadataError> {
+        Err(MetadataError::Unsupported {
+            provider: self.id(),
+            capability: "label_releases",
         })
     }
 }

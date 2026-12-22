@@ -76,6 +76,32 @@ fn upgrade_artwork(url: &str) -> String {
         .replace("100x100", "600x600")
 }
 
+fn release_from_album_item(item: ItunesItem) -> Option<Release> {
+    let collection_id = item.collection_id?;
+    let title = non_empty(item.collection_name)?;
+    let artist = non_empty(item.artist_name).unwrap_or_else(|| "Unknown".to_string());
+    let id_string = collection_id.to_string();
+    let search_query = normalized_search_query(&artist, &title);
+    Some(Release {
+        id: id_string.clone(),
+        title,
+        artist,
+        label: None,
+        release_date: item
+            .release_date
+            .and_then(|date| normalize_provider_date(&date)),
+        genre: non_empty(item.primary_genre_name),
+        source: "itunes".to_string(),
+        cover: Some(CoverRef {
+            provider: "itunes".to_string(),
+            release_id: id_string,
+        }),
+        store_url: non_empty(item.collection_view_url),
+        preview_url: None,
+        search_query,
+    })
+}
+
 fn candidate_from_item(item: ItunesItem) -> Option<TrackCandidate> {
     let track_id = item.track_id?;
     let title = non_empty(item.track_name)?;
@@ -107,6 +133,8 @@ impl MetadataProvider for ItunesProvider {
             genres: true,
             new_releases: false,
             artist_releases: true,
+            artist_releases_by_id: true,
+            label_releases: false,
         }
     }
 
@@ -161,6 +189,21 @@ impl MetadataProvider for ItunesProvider {
         Ok(non_empty(item.preview_url))
     }
 
+    async fn release_preview_url(&self, release_id: &str) -> Result<Option<String>, MetadataError> {
+        let url = self.url(
+            "/lookup",
+            &[("id", release_id), ("entity", "song"), ("limit", "1")],
+        );
+        let response: ItunesResponse = self
+            .http
+            .get_json(self.id(), &url, CacheKind::Metadata)
+            .await?;
+        Ok(response
+            .results
+            .into_iter()
+            .find_map(|item| non_empty(item.preview_url)))
+    }
+
     async fn genres(&self, query: &TrackQuery) -> Result<Vec<String>, MetadataError> {
         let term = track_search_term(query);
         if term.is_empty() {
@@ -181,6 +224,24 @@ impl MetadataProvider for ItunesProvider {
         Ok(genre.into_iter().collect())
     }
 
+    async fn artist_releases_by_id(&self, artist_id: &str) -> Result<Vec<Release>, MetadataError> {
+        let artist_id = artist_id.trim();
+        if artist_id.is_empty() {
+            return Ok(Vec::new());
+        }
+        let url = self.url("/lookup", &[("id", artist_id), ("entity", "album")]);
+        let response: ItunesResponse = self
+            .http
+            .get_json(self.id(), &url, CacheKind::Metadata)
+            .await?;
+        Ok(response
+            .results
+            .into_iter()
+            .filter_map(release_from_album_item)
+            .take(ARTIST_RELEASES_LIMIT)
+            .collect())
+    }
+
     async fn artist_releases(&self, artist: &str) -> Result<Vec<Release>, MetadataError> {
         let artist = artist.trim();
         if artist.is_empty() {
@@ -195,36 +256,11 @@ impl MetadataProvider for ItunesProvider {
             .http
             .get_json(self.id(), &url, CacheKind::Metadata)
             .await?;
-        let releases = response
+        Ok(response
             .results
             .into_iter()
-            .filter_map(|item| {
-                let collection_id = item.collection_id?;
-                let title = non_empty(item.collection_name)?;
-                let artist = non_empty(item.artist_name).unwrap_or_else(|| "Unknown".to_string());
-                let id_string = collection_id.to_string();
-                let search_query = normalized_search_query(&artist, &title);
-                Some(Release {
-                    id: id_string.clone(),
-                    title,
-                    artist,
-                    label: None,
-                    release_date: item
-                        .release_date
-                        .and_then(|date| normalize_provider_date(&date)),
-                    genre: non_empty(item.primary_genre_name),
-                    source: "itunes".to_string(),
-                    cover: Some(CoverRef {
-                        provider: "itunes".to_string(),
-                        release_id: id_string,
-                    }),
-                    store_url: non_empty(item.collection_view_url),
-                    preview_url: None,
-                    search_query,
-                })
-            })
+            .filter_map(release_from_album_item)
             .take(ARTIST_RELEASES_LIMIT)
-            .collect();
-        Ok(releases)
+            .collect())
     }
 }

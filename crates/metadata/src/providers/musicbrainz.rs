@@ -36,6 +36,33 @@ impl MusicBrainzProvider {
         endpoint(&self.base_url, path, params)
     }
 
+    async fn browse_releases(&self, param: &str, id: &str) -> Result<Vec<Release>, MetadataError> {
+        let id = id.trim();
+        if id.is_empty() {
+            return Ok(Vec::new());
+        }
+        let limit = ARTIST_RELEASES_LIMIT.to_string();
+        let url = self.url(
+            "/ws/2/release",
+            &[
+                (param, id),
+                ("inc", "artist-credits+labels"),
+                ("fmt", "json"),
+                ("limit", &limit),
+            ],
+        );
+        let response: ReleaseSearchResponse = self
+            .http
+            .get_json(self.id(), &url, CacheKind::Metadata)
+            .await?;
+        Ok(response
+            .releases
+            .into_iter()
+            .filter_map(release_from_mb)
+            .take(ARTIST_RELEASES_LIMIT)
+            .collect())
+    }
+
     async fn fetch_releases(
         &self,
         query: &str,
@@ -252,6 +279,8 @@ impl MetadataProvider for MusicBrainzProvider {
             genres: true,
             new_releases: true,
             artist_releases: true,
+            artist_releases_by_id: true,
+            label_releases: true,
         }
     }
 
@@ -325,5 +354,13 @@ impl MetadataProvider for MusicBrainzProvider {
         let query = format!("artist:\"{}\"", escape_lucene(artist));
         self.fetch_releases(&query, ARTIST_RELEASES_LIMIT, CacheKind::Metadata)
             .await
+    }
+
+    async fn artist_releases_by_id(&self, artist_id: &str) -> Result<Vec<Release>, MetadataError> {
+        self.browse_releases("artist", artist_id).await
+    }
+
+    async fn label_releases(&self, label_id: &str) -> Result<Vec<Release>, MetadataError> {
+        self.browse_releases("label", label_id).await
     }
 }

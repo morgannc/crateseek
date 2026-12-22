@@ -17,8 +17,9 @@
   import BrowseView from './lib/views/BrowseView.svelte';
   import LibraryView from './lib/views/LibraryView.svelte';
   import NewsView from './lib/views/NewsView.svelte';
+  import PlaylistsView from './lib/views/PlaylistsView.svelte';
+  import FollowingView from './lib/views/FollowingView.svelte';
   import SettingsView from './lib/views/SettingsView.svelte';
-  import PlaceholderView from './lib/views/PlaceholderView.svelte';
   import Wizard from './lib/views/Wizard.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
@@ -59,6 +60,7 @@
   let passwordBusy = $state(false);
   let passwordError = $state<string | null>(null);
   let connectAfterUnlock = $state(false);
+  let followsRevision = $state(0);
   let unlisten: UnlistenFn | undefined;
 
   function applyBootstrap(data: Bootstrap): void {
@@ -105,6 +107,7 @@
         browseLoading = false;
       }
       if (event.connected !== undefined && event.connected !== null) connected = event.connected;
+      if (event.follows_new && event.follows_new.length > 0) followsRevision += 1;
       if (event.kind === 'error' && event.message) {
         globalError = event.message; browseLoading = false; browseError = event.message;
       }
@@ -349,9 +352,14 @@
         {:else if view === 'news'}
           <NewsView {genres} on_search={handleSearchFromNews} />
         {:else if view === 'playlists'}
-          <PlaceholderView eyebrow={t('navPlaylists')} title={t('playlistsTitle')} empty_title={t('playlistsEmpty')} empty_hint={t('playlistsEmptyHint')} />
-        {:else}
-          <PlaceholderView eyebrow={t('navFollowing')} title={t('followingTitle')} empty_title={t('followingEmpty')} empty_hint={t('followingEmptyHint')} />
+          <PlaylistsView
+            {settings}
+            {sharedFiles}
+            {transfers}
+            on_search={handleSearchFromNews}
+          />
+        {:else if view === 'following'}
+          <FollowingView revision={followsRevision} />
         {/if}
       </main>
 
