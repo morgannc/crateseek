@@ -132,7 +132,7 @@
           <input type="password" bind:value={password} autocomplete="current-password" placeholder={t('settingsPasswordKeep')} />
         </label>
       </div>
-      <p class="hint" class:ok={settings.password_saved} class:warn={!settings.password_saved && settings.password_available}>
+      <p class={`hint${settings.password_saved ? ' ok' : ''}${!settings.password_saved && settings.password_available ? ' warn' : ''}`}>
         {settings.password_saved
           ? t('settingsPasswordSaved')
           : settings.password_available

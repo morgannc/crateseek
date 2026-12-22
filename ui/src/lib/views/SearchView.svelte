@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import {
     resolveGenre,
@@ -42,7 +42,8 @@
     on_browse: (username: string) => Promise<void>;
   } = $props();
 
-  let text = $state(prefill);
+  let text = $state(untrack(() => prefill));
+  $effect(() => { text = prefill; });
   let excluded = $state('');
   let format = $state('');
   let minBitrate = $state('');
@@ -254,8 +255,7 @@
         <button
           type="button"
           role="tab"
-          class="search-tab"
-          class:active={activeTab?.id === tab.id}
+          class={`search-tab${activeTab?.id === tab.id ? ' active' : ''}`}
           aria-selected={activeTab?.id === tab.id}
           onclick={() => on_select(tab.id)}
           title={formatDateTime(tab.created_at)}

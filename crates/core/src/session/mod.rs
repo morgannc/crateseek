@@ -2,112 +2,32 @@ use crate::error::CoreError;
 use crate::peer::{accept_handshake, connect_tcp};
 use crate::share::ShareIndex;
 use crateseek_protocol::{
-    ConnectionType, DistributedMessage, FileSearchResponse, LoginResponse, PeerInitMessage,
-    PeerMessage, ServerRequest, ServerResponse, read_server_response, write_server_request,
+    ConnectionType, DistributedMessage, LoginResponse, PeerInitMessage, PeerMessage, ServerRequest,
+    ServerResponse, read_server_response, write_server_request,
 };
-use std::collections::{HashMap, VecDeque};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use dial::DialEvent;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::tcp::OwnedWriteHalf;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, mpsc};
-use tokio::task::JoinHandle;
+use tokio::sync::{Mutex, Semaphore, mpsc};
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{sleep, timeout};
 
+mod config;
+mod dial;
 mod distributed;
+mod events;
 mod handlers;
 mod peers;
 mod reader;
 
+pub use config::ClientConfig;
+pub use events::SessionEvent;
+
 const CHANNEL_CAPACITY: usize = 64;
-
-#[derive(Debug, Clone)]
-pub struct ClientConfig {
-    pub username: String,
-    pub password: String,
-    pub server_addr: SocketAddr,
-    pub listen_ip: IpAddr,
-    pub listen_port: u16,
-    pub connect_timeout: Duration,
-    pub io_timeout: Duration,
-    pub peer_idle_timeout: Duration,
-    pub shares: ShareIndex,
-}
-
-impl ClientConfig {
-    pub fn new(
-        username: impl Into<String>,
-        password: impl Into<String>,
-        server_addr: SocketAddr,
-    ) -> Self {
-        Self {
-            username: username.into(),
-            password: password.into(),
-            server_addr,
-            listen_ip: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            listen_port: 2234,
-            connect_timeout: Duration::from_secs(10),
-            io_timeout: Duration::from_secs(10),
-            peer_idle_timeout: Duration::from_secs(120),
-            shares: ShareIndex::default(),
-        }
-    }
-
-    pub fn with_listen_port(mut self, port: u16) -> Self {
-        self.listen_port = port;
-        self
-    }
-
-    pub fn with_shares(mut self, shares: ShareIndex) -> Self {
-        self.shares = shares;
-        self
-    }
-}
-
-#[derive(Debug)]
-pub enum SessionEvent {
-    Ready {
-        motd: String,
-        ip: Ipv4Addr,
-        supporter: bool,
-    },
-    PeerConnected {
-        username: String,
-        connection_type: ConnectionType,
-    },
-    PeerDisconnected {
-        username: String,
-        connection_type: ConnectionType,
-    },
-    PeerMessage {
-        from: String,
-        message: PeerMessage,
-    },
-    SearchResult {
-        from: String,
-        response: FileSearchResponse,
-    },
-    DistributedSearch {
-        from: String,
-        token: u32,
-        query: String,
-    },
-    PeerConnectFailed {
-        username: String,
-    },
-    FileConnection {
-        username: String,
-        token: u32,
-        outgoing: bool,
-        stream: TcpStream,
-    },
-    FileConnectionFailed {
-        username: String,
-        token: u32,
-        reason: String,
-    },
-}
 
 type PeerKey = (String, ConnectionType);
 
@@ -168,10 +88,16 @@ pub struct Session {
     handshake_rx: mpsc::Receiver<IncomingHandshake>,
     peer_tx: mpsc::Sender<PeerEvent>,
     peer_rx: mpsc::Receiver<PeerEvent>,
+    dial_tx: mpsc::Sender<DialEvent>,
+    dial_rx: mpsc::Receiver<DialEvent>,
+    dial_tasks: JoinSet<()>,
+    file_dial_semaphore: Arc<Semaphore>,
     peers: HashMap<PeerKey, PeerHandle>,
     pending_address: HashMap<String, PendingAddress>,
     pending_indirect: HashMap<u32, PendingIndirect>,
     pending_file: HashMap<String, VecDeque<u32>>,
+    pending_dials: HashSet<PeerKey>,
+    queued_parents: VecDeque<(String, SocketAddr)>,
     queued_events: VecDeque<SessionEvent>,
     next_token: u32,
     next_conn_id: u64,
@@ -223,6 +149,7 @@ impl Session {
         let server_task = tokio::spawn(reader::read_server_loop(read_half, server_tx));
         let (handshake_tx, handshake_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (peer_tx, peer_rx) = mpsc::channel(CHANNEL_CAPACITY);
+        let (dial_tx, dial_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let branch_root = config.username.clone();
         let mut session = Self {
             shares: config.shares.clone(),
@@ -236,10 +163,16 @@ impl Session {
             handshake_rx,
             peer_tx,
             peer_rx,
+            dial_tx,
+            dial_rx,
+            dial_tasks: JoinSet::new(),
+            file_dial_semaphore: Arc::new(Semaphore::new(dial::FILE_DIAL_CONCURRENCY)),
             peers: HashMap::new(),
             pending_address: HashMap::new(),
             pending_indirect: HashMap::new(),
             pending_file: HashMap::new(),
+            pending_dials: HashSet::new(),
+            queued_parents: VecDeque::new(),
             queued_events: VecDeque::new(),
             next_token: 1,
             next_conn_id: 1,
@@ -342,6 +275,7 @@ impl Session {
         let deadline = sleep(wait);
         tokio::pin!(deadline);
         loop {
+            while self.dial_tasks.try_join_next().is_some() {}
             tokio::select! {
                 _ = &mut deadline => return Err(CoreError::Timeout("session event")),
                 response = self.server_rx.recv() => {
@@ -377,6 +311,11 @@ impl Session {
                         return Ok(event);
                     }
                 }
+                Some(dial) = self.dial_rx.recv() => {
+                    if let Some(event) = self.handle_dial_event(dial).await? {
+                        return Ok(event);
+                    }
+                }
             }
         }
     }
@@ -385,6 +324,7 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.server_task.abort();
+        self.dial_tasks.abort_all();
         for handle in self.peers.values() {
             handle.task.abort();
         }

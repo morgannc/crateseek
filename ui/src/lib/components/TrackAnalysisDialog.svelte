@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { t } from '../i18n.svelte';
   import { formatBpm, parseBpm, parseKey } from '../phase5';
   import type { TrackAnalysisDto } from '../ipc';
@@ -20,15 +20,26 @@
     on_dismiss: () => void;
   } = $props();
 
-  const initialBpm = analysis?.bpm;
-  let bpmInput = $state(
-    initialBpm !== null && initialBpm !== undefined ? formatBpm(initialBpm) : '',
-  );
-  let keyInput = $state(analysis?.key_name ?? analysis?.key_camelot ?? '');
+  function initialBpm(value: TrackAnalysisDto | null): string {
+    const bpm = value?.bpm;
+    return bpm !== null && bpm !== undefined ? formatBpm(bpm) : '';
+  }
+
+  function initialKey(value: TrackAnalysisDto | null): string {
+    return value?.key_name ?? value?.key_camelot ?? '';
+  }
+
+  let bpmInput = $state(untrack(() => initialBpm(analysis)));
+  let keyInput = $state(untrack(() => initialKey(analysis)));
   let localError = $state<string | null>(null);
   let bpmField: HTMLInputElement | undefined = $state();
   let dialog: HTMLDivElement | undefined = $state();
   let restoreFocus: HTMLElement | null = null;
+
+  $effect(() => {
+    bpmInput = initialBpm(analysis);
+    keyInput = initialKey(analysis);
+  });
 
   onMount(() => {
     if (document.activeElement instanceof HTMLElement) restoreFocus = document.activeElement;

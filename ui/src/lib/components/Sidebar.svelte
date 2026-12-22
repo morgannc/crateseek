@@ -40,8 +40,7 @@
     {#each navItems as item (item.id)}
       <button
         type="button"
-        class="nav-item"
-        class:active={view === item.id}
+        class={`nav-item${view === item.id ? ' active' : ''}`}
         aria-current={view === item.id ? 'page' : undefined}
         onclick={() => on_navigate(item.id)}
       >

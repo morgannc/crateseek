@@ -282,9 +282,8 @@
       {#each columns as column, index (column.label)}
         <button
           type="button"
-          class="vt-th"
+          class={`vt-th${column.align === 'right' ? ' right' : ''}`}
           role="columnheader"
-          class:right={column.align === 'right'}
           aria-sort={column.sortable
             ? sortIndex === index
               ? sortAscending
@@ -305,12 +304,10 @@
     <div class="vt-body" style:height={`${windowed.totalHeight}px`} role="rowgroup">
       <div style:transform={`translateY(${windowed.topPadding}px)`}>
         {#each visibleRows as row, offset (row.id)}
-          {@const index = windowed.start + offset}
+          {const index = $derived(windowed.start + offset)}
           <div
             id={`${tableId}-row-${index}`}
-            class="vt-row"
-            class:selected={selected_id === row.id}
-            class:focused={focusedIndex === index}
+            class={`vt-row${selected_id === row.id ? ' selected' : ''}${focusedIndex === index ? ' focused' : ''}`}
             role="row"
             aria-selected={selected_id === row.id}
             tabindex="0"
@@ -323,11 +320,10 @@
             oncontextmenu={(event) => openRowMenu(event, row)}
           >
             {#each columns as column, columnIndex (column.label)}
-              {@const value = row.cells[columnIndex] ?? null}
-              {@const cellTitle = row.titles?.[columnIndex] ?? (value === null ? '' : String(value))}
+              {const value = $derived(row.cells[columnIndex] ?? null)}
+              {const cellTitle = $derived(row.titles?.[columnIndex] ?? (value === null ? '' : String(value)))}
               <div
-                class="vt-cell"
-                class:right={column.align === 'right'}
+                class={`vt-cell${column.align === 'right' ? ' right' : ''}`}
                 role="cell"
                 title={cellTitle}
               >
@@ -352,7 +348,7 @@
     onkeydown={onMenuKey}
   >
     {#each actions as item, index (item.label)}
-      {@const disabled = item.disabled?.(menu.row) ?? false}
+      {const disabled = $derived(item.disabled?.(menu.row) ?? false)}
       <button
         type="button"
         role="menuitem"

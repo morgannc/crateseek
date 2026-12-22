@@ -13,9 +13,10 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tracing::warn;
 
+mod cooldown;
 mod preview;
+use cooldown::ProviderCooldown;
 
 const MAX_NEWS: usize = 100;
 const MAX_ID_CHARS: usize = 512;
@@ -36,6 +37,7 @@ pub struct MetadataService {
     providers: Vec<Arc<dyn MetadataProvider>>,
     cover_http: Arc<HttpClient>,
     feed_urls: Arc<RwLock<Vec<String>>>,
+    cooldown: ProviderCooldown,
 }
 
 fn http_client(cache: &DiskCache, interval_secs: u64) -> Result<HttpClient, MetadataError> {
@@ -70,7 +72,15 @@ impl MetadataService {
             providers,
             cover_http,
             feed_urls,
+            cooldown: ProviderCooldown::new(Self::PROVIDER_COOLDOWN),
         })
+    }
+
+    pub const PROVIDER_COOLDOWN: Duration = Duration::from_secs(60);
+
+    pub fn with_provider_cooldown(mut self, cooldown: Duration) -> Self {
+        self.cooldown = ProviderCooldown::new(cooldown);
+        self
     }
 
     pub fn with_providers(
@@ -89,6 +99,7 @@ impl MetadataService {
             providers,
             cover_http,
             feed_urls,
+            cooldown: ProviderCooldown::new(Self::PROVIDER_COOLDOWN),
         }
     }
 
@@ -110,9 +121,15 @@ impl MetadataService {
             if !provider.capabilities().new_releases {
                 continue;
             }
+            if self.cooldown.skip(provider.id()) {
+                continue;
+            }
             match provider.new_releases(MAX_NEWS).await {
-                Ok(releases) => combined.extend(releases),
-                Err(error) => warn!(provider = provider.id(), %error, "news provider failed"),
+                Ok(releases) => {
+                    self.cooldown.success(provider.id());
+                    combined.extend(releases);
+                }
+                Err(error) => self.cooldown.failure(provider.id(), &error),
             }
         }
         let mut seen: HashSet<(String, String)> = HashSet::new();
@@ -138,12 +155,7 @@ impl MetadataService {
             }
             out.push(release);
         }
-        out.sort_by(|a, b| match (&a.release_date, &b.release_date) {
-            (Some(left), Some(right)) => right.cmp(left),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        });
+        out.sort_by(|a, b| b.release_date.cmp(&a.release_date));
         out.truncate(MAX_NEWS);
         out
     }
@@ -153,15 +165,20 @@ impl MetadataService {
             if !provider.capabilities().genres {
                 continue;
             }
+            if self.cooldown.skip(provider.id()) {
+                continue;
+            }
             match provider.genres(query).await {
-                Ok(raw) if !raw.is_empty() => {
-                    let genre = map_genres(&raw);
-                    if genre != Genre::Unknown {
-                        return genre.id().to_string();
+                Ok(raw) => {
+                    self.cooldown.success(provider.id());
+                    if !raw.is_empty() {
+                        let genre = map_genres(&raw);
+                        if genre != Genre::Unknown {
+                            return genre.id().to_string();
+                        }
                     }
                 }
-                Ok(_) => {}
-                Err(error) => warn!(provider = provider.id(), %error, "genre provider failed"),
+                Err(error) => self.cooldown.failure(provider.id(), &error),
             }
         }
         Genre::Unknown.id().to_string()
@@ -188,9 +205,15 @@ impl MetadataService {
             if !provider.capabilities().search_track {
                 continue;
             }
+            if self.cooldown.skip(provider.id()) {
+                continue;
+            }
             match provider.search_track(query).await {
-                Ok(found) => candidates.extend(found),
-                Err(error) => warn!(provider = provider.id(), %error, "search provider failed"),
+                Ok(found) => {
+                    self.cooldown.success(provider.id());
+                    candidates.extend(found);
+                }
+                Err(error) => self.cooldown.failure(provider.id(), &error),
             }
         }
         match_track(query, &candidates)
@@ -246,10 +269,15 @@ impl MetadataService {
                 "follow kind not supported: {kind} by {provider}"
             )));
         }
-        match kind {
+        if self.cooldown.skip(provider_impl.id()) {
+            return Err(self.cooldown.unavailable(provider_impl.id()));
+        }
+        let result = match kind {
             "artist" => provider_impl.artist_releases_by_id(id).await,
             _ => provider_impl.label_releases(id).await,
-        }
+        };
+        self.cooldown.record(provider_impl.id(), &result);
+        result
     }
 
     pub async fn provider_bpm(
@@ -267,7 +295,12 @@ impl MetadataService {
             .ok_or_else(|| {
                 MetadataError::InvalidInput(format!("bpm provider not available: {provider}"))
             })?;
-        provider_impl.track_bpm(track_id).await
+        if self.cooldown.skip(provider_impl.id()) {
+            return Err(self.cooldown.unavailable(provider_impl.id()));
+        }
+        let result = provider_impl.track_bpm(track_id).await;
+        self.cooldown.record(provider_impl.id(), &result);
+        result
     }
 
     pub async fn fetch_cover_image(

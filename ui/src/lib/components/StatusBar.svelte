@@ -233,10 +233,10 @@
     <button type="button" class="ghost tiny" onclick={toggleTheme} aria-label={t('settingsTheme')}>
       {theme() === 'dark' ? t('themeDark') : t('themeLight')}
     </button>
-    <div class="tuner" class:live={connected} aria-hidden="true">
+    <div class={`tuner${connected ? ' live' : ''}`} aria-hidden="true">
       <span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
-    <span class="conn-state" class:online={connected} role="status" aria-live="polite">
+    <span class={`conn-state${connected ? ' online' : ''}`} role="status" aria-live="polite">
       <span class="conn-dot" aria-hidden="true"></span>
       {connected ? t('connected') : t('disconnected')}
     </span>

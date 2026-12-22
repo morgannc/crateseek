@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { SettingsInput, SettingsView } from '../ipc';
   import { t } from '../i18n.svelte';
 
@@ -14,12 +15,20 @@
     on_finish: (input: SettingsInput) => Promise<void>;
   } = $props();
 
-  let username = $state(settings.username);
+  let username = $state(untrack(() => settings.username));
   let password = $state('');
-  let downloadDir = $state(settings.download_dir);
-  let shareFolders = $state(settings.share_folders.join('\n'));
-  let listenPort = $state(String(settings.listen_port || 2234));
+  let downloadDir = $state(untrack(() => settings.download_dir));
+  let shareFolders = $state(untrack(() => settings.share_folders.join('\n')));
+  let listenPort = $state(untrack(() => String(settings.listen_port || 2234)));
   let localError = $state<string | null>(null);
+
+  $effect(() => {
+    const next = settings;
+    username = next.username;
+    downloadDir = next.download_dir;
+    shareFolders = next.share_folders.join('\n');
+    listenPort = String(next.listen_port || 2234);
+  });
 
   function lines(value: string): string[] {
     return value

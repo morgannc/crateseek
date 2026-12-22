@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { PlaylistDto } from '../ipc';
   import { t } from '../i18n.svelte';
 
@@ -18,8 +19,8 @@
     on_export: () => void | Promise<void>;
   } = $props();
 
-  let renameName = $state(playlist.name);
-  let syncedId = $state<number | null>(playlist.id);
+  let renameName = $state(untrack(() => playlist.name));
+  let syncedId = $state<number | null>(untrack(() => playlist.id));
   let deleteConfirm = $state(false);
 
   $effect(() => {

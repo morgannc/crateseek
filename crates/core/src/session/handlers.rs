@@ -1,11 +1,7 @@
 use super::*;
-use crate::peer::{dial_direct, dial_pierce};
-use crateseek_protocol::{
-    ConnectToPeerResponse, ParentCandidate, PeerInitMessage, ServerRequest, ServerResponse,
-};
-use std::collections::VecDeque;
-use std::net::SocketAddr;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use crateseek_protocol::{ConnectToPeerResponse, ParentCandidate, PeerInitMessage, ServerResponse};
+use std::net::{IpAddr, SocketAddr};
+use tokio::io::AsyncReadExt;
 use tokio::time::timeout;
 
 impl Session {
@@ -90,42 +86,17 @@ impl Session {
                     return Ok(None);
                 };
                 let socket = SocketAddr::new(IpAddr::V4(addr.ip), port);
-                let mut events = VecDeque::new();
                 if let Some(pending) = pending_peer {
-                    match dial_direct(
-                        socket,
-                        &self.config.username,
-                        pending.conn_type,
-                        self.config.connect_timeout,
-                    )
-                    .await
-                    {
-                        Ok(stream) => {
-                            let key = (addr.username.clone(), pending.conn_type);
-                            self.register_peer(addr.username.clone(), pending.conn_type, stream);
-                            self.flush_queued(key, pending.queued).await?;
-                            events.push_back(SessionEvent::PeerConnected {
-                                username: addr.username.clone(),
-                                connection_type: pending.conn_type,
-                            });
-                        }
-                        Err(_) => {
-                            let token = self.allocate_token();
-                            self.pending_indirect.insert(
-                                token,
-                                PendingIndirect {
-                                    username: addr.username.clone(),
-                                    conn_type: pending.conn_type,
-                                    queued: pending.queued,
-                                },
-                            );
-                            self.send_server(ServerRequest::ConnectToPeer {
-                                token,
-                                username: addr.username.clone(),
-                                connection_type: pending.conn_type,
-                            })
-                            .await?;
-                        }
+                    let key = (addr.username.clone(), pending.conn_type);
+                    if self.pending_dials.contains(&key) {
+                        self.pending_address.insert(addr.username.clone(), pending);
+                    } else {
+                        self.spawn_direct_peer_dial(
+                            addr.username.clone(),
+                            pending.conn_type,
+                            socket,
+                            pending.queued,
+                        );
                     }
                 }
                 let file_tokens: Vec<u32> = self
@@ -137,55 +108,11 @@ impl Session {
                     self.pending_file.remove(&addr.username);
                 }
                 for token in file_tokens {
-                    match dial_direct(
-                        socket,
-                        &self.config.username,
-                        ConnectionType::File,
-                        self.config.connect_timeout,
-                    )
-                    .await
-                    {
-                        Ok(mut stream) => {
-                            let init = crateseek_protocol::FileTransferInit { token };
-                            let write_result =
-                                timeout(self.config.io_timeout, stream.write_all(&init.encode()))
-                                    .await;
-                            let ok = match write_result {
-                                Ok(Ok(())) => stream.flush().await.is_ok(),
-                                _ => false,
-                            };
-                            if ok {
-                                events.push_back(SessionEvent::FileConnection {
-                                    username: addr.username.clone(),
-                                    token,
-                                    outgoing: true,
-                                    stream,
-                                });
-                            } else {
-                                events.push_back(SessionEvent::FileConnectionFailed {
-                                    username: addr.username.clone(),
-                                    token,
-                                    reason: "failed to send file init".to_owned(),
-                                });
-                            }
-                        }
-                        Err(err) => {
-                            events.push_back(SessionEvent::FileConnectionFailed {
-                                username: addr.username.clone(),
-                                token,
-                                reason: err.to_string(),
-                            });
-                        }
-                    }
+                    self.spawn_file_dial(addr.username.clone(), token, socket);
                 }
-                if let Some(first) = events.pop_front() {
-                    self.queued_events.extend(events);
-                    Ok(Some(first))
-                } else {
-                    Ok(None)
-                }
+                Ok(None)
             }
-            ServerResponse::ConnectToPeer(conn) => self.handle_connect_to_peer(conn).await,
+            ServerResponse::ConnectToPeer(conn) => self.handle_connect_to_peer(conn),
             ServerResponse::SearchRequest {
                 username,
                 token,
@@ -213,7 +140,7 @@ impl Session {
                     .await
             }
             ServerResponse::PossibleParents(candidates) => {
-                self.handle_possible_parents(candidates).await?;
+                self.handle_possible_parents(candidates);
                 Ok(None)
             }
             ServerResponse::CantConnectToPeer { token } => {
@@ -229,7 +156,7 @@ impl Session {
         }
     }
 
-    pub(super) async fn handle_connect_to_peer(
+    pub(super) fn handle_connect_to_peer(
         &mut self,
         conn: ConnectToPeerResponse,
     ) -> Result<Option<SessionEvent>, CoreError> {
@@ -240,24 +167,14 @@ impl Session {
             return Ok(None);
         };
         let socket = SocketAddr::new(IpAddr::V4(conn.ip), port);
-        match dial_pierce(socket, conn.token, self.config.connect_timeout).await {
-            Ok(stream) => {
-                self.register_peer(conn.username.clone(), conn.connection_type, stream);
-                self.flush_pending_messages(&conn.username, conn.connection_type)
-                    .await?;
-                Ok(Some(SessionEvent::PeerConnected {
-                    username: conn.username,
-                    connection_type: conn.connection_type,
-                }))
-            }
-            Err(_) => Ok(None),
+        let key = (conn.username.clone(), conn.connection_type);
+        if !self.pending_dials.contains(&key) {
+            self.spawn_pierce_dial(conn.username, conn.connection_type, socket, conn.token);
         }
+        Ok(None)
     }
 
-    pub(super) async fn handle_possible_parents(
-        &mut self,
-        candidates: Vec<ParentCandidate>,
-    ) -> Result<(), CoreError> {
+    pub(super) fn handle_possible_parents(&mut self, candidates: Vec<ParentCandidate>) {
         for candidate in candidates {
             let Ok(port) = u16::try_from(candidate.port) else {
                 continue;
@@ -272,34 +189,20 @@ impl Session {
                     root: None,
                 });
             entry.addr = Some(addr);
+            if self.parent.is_none()
+                && candidate.username != self.config.username
+                && !self
+                    .queued_parents
+                    .iter()
+                    .any(|(name, _)| name == &candidate.username)
+            {
+                self.queued_parents.push_back((candidate.username, addr));
+            }
         }
         if self.parent.is_some() {
-            return Ok(());
+            self.queued_parents.clear();
+            return;
         }
-        let Some(candidate) = self.parents.iter().find_map(|(name, info)| {
-            if info.level.is_none()
-                && name.as_str() != self.config.username.as_str()
-                && !self
-                    .peers
-                    .contains_key(&((*name).clone(), ConnectionType::Distributed))
-            {
-                info.addr.map(|addr| (name.clone(), addr))
-            } else {
-                None
-            }
-        }) else {
-            return Ok(());
-        };
-        if let Ok(stream) = dial_direct(
-            candidate.1,
-            &self.config.username,
-            ConnectionType::Distributed,
-            self.config.connect_timeout,
-        )
-        .await
-        {
-            self.register_peer(candidate.0, ConnectionType::Distributed, stream);
-        }
-        Ok(())
+        self.try_next_parent_dial();
     }
 }

@@ -34,6 +34,16 @@ impl Session {
             pending.queued.push(message);
             return Ok(());
         }
+        if self.pending_dials.contains(&key) {
+            self.pending_address.insert(
+                username.to_owned(),
+                PendingAddress {
+                    conn_type: connection_type,
+                    queued: vec![message],
+                },
+            );
+            return Ok(());
+        }
         self.pending_address.insert(
             username.to_owned(),
             PendingAddress {
@@ -44,6 +54,25 @@ impl Session {
         self.send_server(ServerRequest::GetPeerAddress(username.to_owned()))
             .await?;
         Ok(())
+    }
+
+    pub(super) fn take_pending_address_queued(
+        &mut self,
+        username: &str,
+        connection_type: ConnectionType,
+    ) -> Vec<PeerMessage> {
+        if self
+            .pending_address
+            .get(username)
+            .is_some_and(|pending| pending.conn_type == connection_type)
+        {
+            self.pending_address
+                .remove(username)
+                .map(|pending| pending.queued)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        }
     }
 
     pub(super) async fn flush_pending_messages(
