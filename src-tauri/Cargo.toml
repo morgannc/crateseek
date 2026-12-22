@@ -13,7 +13,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+crateseek-core = { path = "../crates/core", version = "0.1.0" }
+crateseek-protocol = { path = "../crates/protocol", version = "0.1.0" }
 serde.workspace = true
+serde_json.workspace = true
 tauri = { version = "2", features = [] }
 thiserror.workspace = true
+tokio.workspace = true
 ts-rs.workspace = true

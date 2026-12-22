@@ -14,3 +14,15 @@
 - Phase 1: Distributed searches are re-encoded canonically when forwarded (unknown trailing attributes are not preserved).
 - Phase 1: The F data stream is codec-only in this phase; P and D connections are wired in the session.
 - Phase 1: `mockslsk` peers are in-process actors; the mock server simulates the indirect ConnectToPeer response directly instead of maintaining a second logged-in peer connection.
+- Phase 2: sqlx is pinned to 0.9.1 and libsqlite3-sys to 0.39.1 to fix RUSTSEC-2026-0459 (bundled SQLite below 3.54.0); this raises the build toolchain requirement from MSRV 1.85 to Rust 1.94.
+- Phase 2: Audio tags/duration use symphonia 0.5.4; bitrate falls back to size/duration when the container does not expose it.
+- Phase 2: Passwords live only in the OS keyring (keyring 3.6.3, rust crypto secret service on Linux); when the keyring is unavailable they stay in memory for the current session and are requested again on next launch.
+- Phase 2: Shared virtual paths are `<root-name>\\<relative path>` with backslashes; only indexed paths are served, and request paths are rejected if absolute, contain `.`/`..`, NUL, drive letters or empty components.
+- Phase 2: Search results stay in memory, capped by the configured per-search limit (default 5000); the `searches` table stores history metadata, filters, token, stop flag and count.
+- Phase 2: Downloads write to `<local>.part`; interrupted connections persist the offset and become Failed("connection interrupted"), while pause persists Paused; retry/resume continues from the partial length. Cancel removes both the row and the partial file.
+- Phase 2: F connections open a fresh TCP connection, send PeerInit(\"F\") then a raw 4-byte FileTransferInit token; downloader replies with raw 8-byte FileOffset; this matches Nicotine+ behavior.
+- Phase 2: Uploads enforce shared-path validation, blocked users, slot count and speed limit in the engine; legacy direction-0 requests are answered with Queued then handled like QueueUpload.
+- Phase 2: Tauri events are batched on a 100 ms tick (at most 10 emissions per second) as a JSON array on `crateseek://events`.
+- Phase 2: Theme and locale are UI preferences stored in localStorage, not in the synced settings record.
+- Phase 2: The UI uses a custom virtualized table (36–38 px rows, overscan) with cell-array rows instead of a third-party grid.
+- Phase 2: `mockslsk` peers stream real file bytes, support one-shot interruption for resume tests, and the mock server can register external peer addresses for remote-download tests.

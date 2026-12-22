@@ -1,0 +1,58 @@
+# Manual tests — real Soulseek network
+
+Run these before releases with a dedicated test account. Never use a personal account or share private files.
+
+## Account and first run
+- [ ] First launch shows the wizard; Finish stays disabled until a share folder is entered.
+- [ ] Wizard saves account, listen port, download folder and share folder; app opens on Search.
+- [ ] With a working system keyring: quit and relaunch, hover/connect without typing the password again; Settings says the password is saved.
+- [ ] With the keyring unavailable (lock it or run a session without a secret service): relaunch asks for the password again and Settings explains it is session-only.
+- [ ] Invalid password shows `LOGIN_REJECTED` from the server and does not crash the app.
+- [ ] Second login with the same nickname disconnects the first session cleanly.
+
+## Sharing and library
+- [ ] Settings: add a folder with MP3/FLAC/WAV files, save; Library shows files after scan with title/artist/album where tags exist, format, bitrate, duration and size.
+- [ ] Rescan with no changes reports unchanged files and does not re-probe every file.
+- [ ] Add, modify and delete one file; rescan reports added/updated/removed and Library matches.
+- [ ] Browse a known public user with shares; folders and files load, "Load contents" refreshes a folder, download single file and whole folder enqueue transfers.
+- [ ] Browse a user that shares nothing or is offline: loading ends in an empty/error state, UI stays responsive.
+
+## Search
+- [ ] Basic search returns results from several peers within a few seconds.
+- [ ] Excluded words, format, min bitrate, min/max size and free-slot filters narrow results; excluded terms also go on the wire.
+- [ ] Multiple searches open as tabs; Stop stops a tab from growing; History survives restart with counts.
+- [ ] A very broad search stops at the configured cap (default 5000) and shows the cap notice; sorting all columns and scrolling with 5000+ results stays smooth.
+- [ ] Right-click a result (Download, Browse user) and keyboard navigation (Tab, arrows, Home/End, Enter, ContextMenu/Shift+F10) work.
+
+## Downloads and uploads
+- [ ] Search → download a file; state moves queued → connecting → transferring → completed; checksum/hash matches a known-good copy (e.g. `sha256sum`).
+- [ ] Download a whole folder: every file is queued and completes.
+- [ ] Pause an active transfer, resume, and confirm the `.part` file resumes from its offset instead of starting over.
+- [ ] Interrupt the network (disable adapter or block peer) mid-download; transfer becomes failed with a reason and keeps the partial offset. Retry resumes and completes with matching checksum.
+- [ ] Cancel an active or queued transfer: row disappears and the `.part` file is removed.
+- [ ] Restart the app mid-download: queued/paused/completed rows survive; interrupted active rows come back paused; resume completes.
+- [ ] From a second client, search our share and download a file; upload state completes and bytes match.
+- [ ] Upload slot limit: queue more downloads than slots from another client; excess requests receive a queue place and start only when a slot frees.
+- [ ] Per-user block: add the peer to blocked users and retry; peer receives UploadDenied.
+- [ ] Upload speed limit: set a low KB/s limit and observe throttled transfer.
+- [ ] Path traversal attempts from a hostile client (`..\\..\\secret`, `/etc/passwd`, `folder\\..\\file`) receive UploadDenied and open no file connection.
+
+## Network and distributed search
+- [ ] Stay connected 30+ minutes with search/listening/transfers; connection status remains connected and no repeated errors appear.
+- [ ] Embedded/distributed searches arrive (with debug logs) and are answered from our shares with matching file paths.
+- [ ] Reconnect after network loss succeeds once (no tight retry loop) and searches/transfers work again.
+
+## Appearance and accessibility
+- [ ] Sidebar shows Search, Transfers, Browse, Library, News, Playlists, Following, Settings; News/Playlists/Following show empty states.
+- [ ] Every list view shows loading, empty and error states (try offline browse, empty transfers, empty library).
+- [ ] Bottom bar shows idle player, connection state, tuner bars and Connect/Disconnect.
+- [ ] Dark/light toggle persists; English/French toggle persists and every visible label updates, including wizard and settings.
+- [ ] Keyboard-only run: reach sidebar, search form, table headers/rows, context menus, wizard and settings; visible focus rings everywhere.
+- [ ] Window width 800px and mobile-ish narrow layout remain usable.
+- [ ] System `prefers-reduced-motion` disables pulsing/tuner animations.
+
+## Known intentional limits at this phase
+- Playback, News, Playlists and Following are placeholders.
+- Stored search result rows are not persisted across restarts; only search history metadata is kept.
+- UPnP port mapping is not implemented; open the configured listen port manually if needed.
+- Upload queue fairness is first-in-first-out by queue order.

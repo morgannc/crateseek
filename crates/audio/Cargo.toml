@@ -4,3 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Audio decoding, playback, tags, BPM and key detection"
+
+[dependencies]
+serde.workspace = true
+symphonia = { version = "0.5.4", features = ["mp3", "aac", "isomp4", "alac"] }

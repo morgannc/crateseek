@@ -6,7 +6,7 @@ use crateseek_protocol::{
     PeerMessage, ProtocolError, ServerRequest, ServerResponse, read_server_response,
     write_server_request,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -97,6 +97,17 @@ pub enum SessionEvent {
     PeerConnectFailed {
         username: String,
     },
+    FileConnection {
+        username: String,
+        token: u32,
+        outgoing: bool,
+        stream: TcpStream,
+    },
+    FileConnectionFailed {
+        username: String,
+        token: u32,
+        reason: String,
+    },
 }
 
 type PeerKey = (String, ConnectionType);
@@ -159,6 +170,8 @@ pub struct Session {
     peers: HashMap<PeerKey, PeerHandle>,
     pending_address: HashMap<String, PendingAddress>,
     pending_indirect: HashMap<u32, PendingIndirect>,
+    pending_file: HashMap<String, VecDeque<u32>>,
+    queued_events: VecDeque<SessionEvent>,
     next_token: u32,
     next_conn_id: u64,
     shares: ShareIndex,
@@ -220,6 +233,8 @@ impl Session {
             peers: HashMap::new(),
             pending_address: HashMap::new(),
             pending_indirect: HashMap::new(),
+            pending_file: HashMap::new(),
+            queued_events: VecDeque::new(),
             next_token: 1,
             next_conn_id: 1,
             branch_level: 0,
@@ -277,6 +292,30 @@ impl Session {
         Ok(())
     }
 
+    pub async fn send_peer_message(
+        &mut self,
+        username: &str,
+        connection_type: ConnectionType,
+        message: PeerMessage,
+    ) -> Result<(), CoreError> {
+        self.send_or_queue_peer(username, connection_type, message)
+            .await
+    }
+
+    pub async fn open_file_connection(
+        &mut self,
+        username: &str,
+        token: u32,
+    ) -> Result<(), CoreError> {
+        self.pending_file
+            .entry(username.to_owned())
+            .or_default()
+            .push_back(token);
+        self.send_server(ServerRequest::GetPeerAddress(username.to_owned()))
+            .await?;
+        Ok(())
+    }
+
     pub async fn search(&mut self, query: &str) -> Result<u32, CoreError> {
         let token = self.allocate_token();
         self.send_server(ServerRequest::FileSearch {
@@ -289,6 +328,9 @@ impl Session {
 
     pub async fn next_event(&mut self, wait: Duration) -> Result<SessionEvent, CoreError> {
         if let Some(event) = self.ready.take() {
+            return Ok(event);
+        }
+        if let Some(event) = self.queued_events.pop_front() {
             return Ok(event);
         }
         let deadline = sleep(wait);

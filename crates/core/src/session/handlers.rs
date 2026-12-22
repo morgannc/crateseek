@@ -4,7 +4,10 @@ use crateseek_protocol::{
     ConnectToPeerResponse, DistributedMessage, ParentCandidate, PeerInitMessage, ServerRequest,
     ServerResponse,
 };
+use std::collections::VecDeque;
 use std::net::SocketAddr;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::time::timeout;
 
 impl Session {
     pub(super) async fn handle_handshake(
@@ -21,7 +24,21 @@ impl Session {
                 ..
             } => {
                 if connection_type == ConnectionType::File {
-                    return Ok(None);
+                    let mut stream = stream;
+                    let mut token_bytes = [0u8; 4];
+                    if timeout(self.config.io_timeout, stream.read_exact(&mut token_bytes))
+                        .await
+                        .is_err()
+                    {
+                        return Ok(None);
+                    }
+                    let token = u32::from_le_bytes(token_bytes);
+                    return Ok(Some(SessionEvent::FileConnection {
+                        username,
+                        token,
+                        outgoing: false,
+                        stream,
+                    }));
                 }
                 let key = (username.clone(), connection_type);
                 self.register_peer(username.clone(), connection_type, stream);
@@ -69,48 +86,104 @@ impl Session {
     ) -> Result<Option<SessionEvent>, CoreError> {
         match msg {
             ServerResponse::PeerAddress(addr) => {
-                let Some(pending) = self.pending_address.remove(&addr.username) else {
-                    return Ok(None);
-                };
+                let pending_peer = self.pending_address.remove(&addr.username);
                 let Ok(port) = u16::try_from(addr.port) else {
                     return Ok(None);
                 };
                 let socket = SocketAddr::new(IpAddr::V4(addr.ip), port);
-                match dial_direct(
-                    socket,
-                    &self.config.username,
-                    pending.conn_type,
-                    self.config.connect_timeout,
-                )
-                .await
-                {
-                    Ok(stream) => {
-                        let key = (addr.username.clone(), pending.conn_type);
-                        self.register_peer(addr.username.clone(), pending.conn_type, stream);
-                        self.flush_queued(key, pending.queued).await?;
-                        Ok(Some(SessionEvent::PeerConnected {
-                            username: addr.username,
-                            connection_type: pending.conn_type,
-                        }))
-                    }
-                    Err(_) => {
-                        let token = self.allocate_token();
-                        self.pending_indirect.insert(
-                            token,
-                            PendingIndirect {
+                let mut events = VecDeque::new();
+                if let Some(pending) = pending_peer {
+                    match dial_direct(
+                        socket,
+                        &self.config.username,
+                        pending.conn_type,
+                        self.config.connect_timeout,
+                    )
+                    .await
+                    {
+                        Ok(stream) => {
+                            let key = (addr.username.clone(), pending.conn_type);
+                            self.register_peer(addr.username.clone(), pending.conn_type, stream);
+                            self.flush_queued(key, pending.queued).await?;
+                            events.push_back(SessionEvent::PeerConnected {
                                 username: addr.username.clone(),
-                                conn_type: pending.conn_type,
-                                queued: pending.queued,
-                            },
-                        );
-                        self.send_server(ServerRequest::ConnectToPeer {
-                            token,
-                            username: addr.username,
-                            connection_type: pending.conn_type,
-                        })
-                        .await?;
-                        Ok(None)
+                                connection_type: pending.conn_type,
+                            });
+                        }
+                        Err(_) => {
+                            let token = self.allocate_token();
+                            self.pending_indirect.insert(
+                                token,
+                                PendingIndirect {
+                                    username: addr.username.clone(),
+                                    conn_type: pending.conn_type,
+                                    queued: pending.queued,
+                                },
+                            );
+                            self.send_server(ServerRequest::ConnectToPeer {
+                                token,
+                                username: addr.username.clone(),
+                                connection_type: pending.conn_type,
+                            })
+                            .await?;
+                        }
                     }
+                }
+                let file_tokens: Vec<u32> = self
+                    .pending_file
+                    .get_mut(&addr.username)
+                    .map(|queue| queue.drain(..).collect())
+                    .unwrap_or_default();
+                if !file_tokens.is_empty() {
+                    self.pending_file.remove(&addr.username);
+                }
+                for token in file_tokens {
+                    match dial_direct(
+                        socket,
+                        &self.config.username,
+                        ConnectionType::File,
+                        self.config.connect_timeout,
+                    )
+                    .await
+                    {
+                        Ok(mut stream) => {
+                            let init = crateseek_protocol::FileTransferInit { token };
+                            let write_result =
+                                timeout(self.config.io_timeout, stream.write_all(&init.encode()))
+                                    .await;
+                            let ok = match write_result {
+                                Ok(Ok(())) => stream.flush().await.is_ok(),
+                                _ => false,
+                            };
+                            if ok {
+                                events.push_back(SessionEvent::FileConnection {
+                                    username: addr.username.clone(),
+                                    token,
+                                    outgoing: true,
+                                    stream,
+                                });
+                            } else {
+                                events.push_back(SessionEvent::FileConnectionFailed {
+                                    username: addr.username.clone(),
+                                    token,
+                                    reason: "failed to send file init".to_owned(),
+                                });
+                            }
+                        }
+                        Err(err) => {
+                            events.push_back(SessionEvent::FileConnectionFailed {
+                                username: addr.username.clone(),
+                                token,
+                                reason: err.to_string(),
+                            });
+                        }
+                    }
+                }
+                if let Some(first) = events.pop_front() {
+                    self.queued_events.extend(events);
+                    Ok(Some(first))
+                } else {
+                    Ok(None)
                 }
             }
             ServerResponse::ConnectToPeer(conn) => self.handle_connect_to_peer(conn).await,

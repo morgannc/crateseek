@@ -17,7 +17,7 @@ struct PeerRegistration {
     username: String,
     addr: SocketAddr,
     mode: PeerMode,
-    fanout_tx: mpsc::Sender<FanoutCommand>,
+    fanout_tx: Option<mpsc::Sender<FanoutCommand>>,
 }
 
 struct ServerState {
@@ -69,7 +69,20 @@ impl MockServer {
                 username: peer.username().to_owned(),
                 addr: peer.addr(),
                 mode: peer.mode(),
-                fanout_tx: peer.fanout_sender(),
+                fanout_tx: Some(peer.fanout_sender()),
+            },
+        );
+    }
+
+    pub fn register_peer_address(&self, username: &str, addr: SocketAddr) {
+        let mut state = lock_state(&self.state);
+        state.peers.insert(
+            username.to_owned(),
+            PeerRegistration {
+                username: username.to_owned(),
+                addr,
+                mode: PeerMode::Direct,
+                fanout_tx: None,
             },
         );
     }
@@ -222,6 +235,9 @@ async fn handle_client(stream: TcpStream, peer_addr: SocketAddr, state: Arc<Mute
                 let peers: Vec<PeerRegistration> =
                     lock_state(&state).peers.values().cloned().collect();
                 for peer in peers {
+                    let Some(fanout_tx) = peer.fanout_tx.clone() else {
+                        continue;
+                    };
                     match peer.mode {
                         PeerMode::Direct => {
                             let (ack_tx, ack_rx) = oneshot::channel();
@@ -231,7 +247,7 @@ async fn handle_client(stream: TcpStream, peer_addr: SocketAddr, state: Arc<Mute
                                 query: query.clone(),
                                 ack: ack_tx,
                             };
-                            if peer.fanout_tx.send(command).await.is_err() {
+                            if fanout_tx.send(command).await.is_err() {
                                 continue;
                             }
                             let _ = ack_rx.await;
@@ -245,12 +261,13 @@ async fn handle_client(stream: TcpStream, peer_addr: SocketAddr, state: Arc<Mute
                             };
                             let (ack_tx, ack_rx) = oneshot::channel();
                             let command = FanoutCommand::Indirect {
+                                searcher_addr,
                                 token,
                                 query: query.clone(),
                                 pierce_token,
                                 ack: ack_tx,
                             };
-                            if peer.fanout_tx.send(command).await.is_err() {
+                            if fanout_tx.send(command).await.is_err() {
                                 continue;
                             }
                             let _ = ack_rx.await;

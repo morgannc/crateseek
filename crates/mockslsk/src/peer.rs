@@ -5,6 +5,8 @@ use crate::peer_session::{
 use crateseek_protocol::{PeerMessage, ShareFolder};
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -26,6 +28,9 @@ pub struct MockPeerConfig {
     pub upload_denied_reason: Option<String>,
     pub upload_failed: bool,
     pub auto_transfer: bool,
+    pub file_sources: HashMap<String, PathBuf>,
+    pub interrupt_after: Option<u64>,
+    pub(crate) interrupt_used: Arc<AtomicBool>,
 }
 
 impl MockPeerConfig {
@@ -39,6 +44,9 @@ impl MockPeerConfig {
             upload_denied_reason: None,
             upload_failed: false,
             auto_transfer: false,
+            file_sources: HashMap::new(),
+            interrupt_after: None,
+            interrupt_used: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -76,6 +84,21 @@ impl MockPeerConfig {
         self.auto_transfer = true;
         self
     }
+
+    pub fn with_file_source(
+        mut self,
+        virtual_path: impl Into<String>,
+        local_path: impl Into<PathBuf>,
+    ) -> Self {
+        self.file_sources
+            .insert(virtual_path.into(), local_path.into());
+        self
+    }
+
+    pub fn with_interrupt_after(mut self, bytes: u64) -> Self {
+        self.interrupt_after = Some(bytes);
+        self
+    }
 }
 
 pub enum FanoutCommand {
@@ -86,6 +109,7 @@ pub enum FanoutCommand {
         ack: oneshot::Sender<()>,
     },
     Indirect {
+        searcher_addr: SocketAddr,
         token: u32,
         query: String,
         pierce_token: u32,
@@ -196,6 +220,7 @@ fn handle_fanout(
             let _ = ack.send(());
         }
         FanoutCommand::Indirect {
+            searcher_addr,
             token,
             query,
             pierce_token,
@@ -204,7 +229,13 @@ fn handle_fanout(
             if let Some(response) = build_search_response(config, token, &query)
                 && let Ok(mut guard) = pending.lock()
             {
-                guard.insert(pierce_token, PendingIndirect { response });
+                guard.insert(
+                    pierce_token,
+                    PendingIndirect {
+                        response,
+                        client_addr: searcher_addr,
+                    },
+                );
             }
             let _ = ack.send(());
         }

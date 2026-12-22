@@ -7,7 +7,8 @@ License: GPL-3.0-or-later. Code, comments, commits and docs are in English.
 
 Tauri 2, Svelte 5 (runes), TypeScript strict, Vite. Tokio, sqlx + SQLite with
 migrations, reqwest (rustls), serde, tracing, thiserror (libs), anyhow (app),
-symphonia, rodio, keyring. Rust edition 2024, MSRV 1.85.
+symphonia, rodio, keyring. Rust edition 2024, MSRV 1.94
+(raised from 1.85 by the sqlx 0.9 / libsqlite3-sys security update).
 
 ## Layout
 
