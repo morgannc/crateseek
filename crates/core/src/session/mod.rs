@@ -3,8 +3,7 @@ use crate::peer::{accept_handshake, connect_tcp};
 use crate::share::ShareIndex;
 use crateseek_protocol::{
     ConnectionType, DistributedMessage, FileSearchResponse, LoginResponse, PeerInitMessage,
-    PeerMessage, ProtocolError, ServerRequest, ServerResponse, read_server_response,
-    write_server_request,
+    PeerMessage, ServerRequest, ServerResponse, read_server_response, write_server_request,
 };
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -160,7 +159,9 @@ enum PeerEvent {
 
 pub struct Session {
     config: ClientConfig,
-    server: TcpStream,
+    server: OwnedWriteHalf,
+    server_rx: mpsc::Receiver<Result<ServerResponse, CoreError>>,
+    server_task: JoinHandle<()>,
     listener: TcpListener,
     listen_port: u16,
     handshake_tx: mpsc::Sender<IncomingHandshake>,
@@ -217,13 +218,18 @@ impl Session {
             None => return Err(CoreError::ServerClosed),
         };
 
+        let (read_half, write_half) = server.into_split();
+        let (server_tx, server_rx) = mpsc::channel(CHANNEL_CAPACITY);
+        let server_task = tokio::spawn(reader::read_server_loop(read_half, server_tx));
         let (handshake_tx, handshake_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (peer_tx, peer_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let branch_root = config.username.clone();
         let mut session = Self {
             shares: config.shares.clone(),
             config,
-            server,
+            server: write_half,
+            server_rx,
+            server_task,
             listener,
             listen_port,
             handshake_tx,
@@ -338,36 +344,14 @@ impl Session {
         loop {
             tokio::select! {
                 _ = &mut deadline => return Err(CoreError::Timeout("session event")),
-                response = timeout(self.config.io_timeout, read_server_response(&mut self.server)) => {
-                    let frame = match response {
-                        Ok(Ok(frame)) => frame,
-                        Ok(Err(ProtocolError::UnknownCode { kind, code })) => {
-                            tracing::debug!(kind, code, "ignoring unknown server message");
-                            continue;
-                        }
-                        Ok(Err(err))
-                            if matches!(
-                                err,
-                                ProtocolError::Io(_)
-                                    | ProtocolError::UnexpectedEof
-                                    | ProtocolError::InvalidFrameLength(_)
-                                    | ProtocolError::FrameTooLarge { .. }
-                            ) =>
-                        {
-                            return Err(err.into());
-                        }
-                        Ok(Err(err)) => {
-                            tracing::debug!(error = %err, "ignoring malformed server message");
-                            continue;
-                        }
-                        Err(_) => return Err(CoreError::Timeout("server read")),
-                    };
-                    match frame {
-                        Some(msg) => {
+                response = self.server_rx.recv() => {
+                    match response {
+                        Some(Ok(msg)) => {
                             if let Some(event) = self.handle_server_response(msg).await? {
                                 return Ok(event);
                             }
                         }
+                        Some(Err(err)) => return Err(err),
                         None => return Err(CoreError::ServerClosed),
                     }
                 }
@@ -394,6 +378,15 @@ impl Session {
                     }
                 }
             }
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.server_task.abort();
+        for handle in self.peers.values() {
+            handle.task.abort();
         }
     }
 }

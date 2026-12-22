@@ -1,5 +1,8 @@
 use super::*;
-use crateseek_protocol::{ConnectionType, read_distributed_message, read_peer_message};
+use crateseek_protocol::{
+    ConnectionType, ProtocolError, ServerResponse, read_distributed_message, read_peer_message,
+    read_server_response,
+};
 use tokio::net::tcp::OwnedReadHalf;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -62,4 +65,40 @@ pub(super) async fn read_peer_loop(
             key: (username, conn_type),
         })
         .await;
+}
+
+fn fatal_server_error(err: &ProtocolError) -> bool {
+    matches!(
+        err,
+        ProtocolError::Io(_)
+            | ProtocolError::UnexpectedEof
+            | ProtocolError::InvalidFrameLength(_)
+            | ProtocolError::FrameTooLarge { .. }
+    )
+}
+
+pub(super) async fn read_server_loop(
+    mut reader: OwnedReadHalf,
+    tx: mpsc::Sender<Result<ServerResponse, CoreError>>,
+) {
+    loop {
+        match read_server_response(&mut reader).await {
+            Ok(Some(message)) => {
+                if tx.send(Ok(message)).await.is_err() {
+                    break;
+                }
+            }
+            Ok(None) => {
+                let _ = tx.send(Err(CoreError::ServerClosed)).await;
+                break;
+            }
+            Err(err) if fatal_server_error(&err) => {
+                let _ = tx.send(Err(err.into())).await;
+                break;
+            }
+            Err(err) => {
+                tracing::debug!(error = %err, "ignoring malformed server message");
+            }
+        }
+    }
 }
