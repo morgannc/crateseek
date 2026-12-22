@@ -25,7 +25,6 @@ import type { ShareFileDto } from './bindings/ShareFileDto';
 import type { SharedTrackAnalysisDto } from './bindings/SharedTrackAnalysisDto';
 import type { TransferDto } from './bindings/TransferDto';
 import type { WishlistItemDto } from './bindings/WishlistItemDto';
-import { translateError } from './errors';
 
 export { isAppError, translateError } from './errors';
 
@@ -64,11 +63,7 @@ export type { BrowseSharesDto } from './bindings/BrowseSharesDto';
 export type { WishlistItemDto } from './bindings/WishlistItemDto';
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  try {
-    return await invoke<T>(command, args);
-  } catch (error) {
-    throw new Error(translateError(error));
-  }
+  return invoke<T>(command, args);
 }
 
 export function ping(): Promise<string> {

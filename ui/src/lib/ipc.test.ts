@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { isAppError, translateError } from './ipc';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+import { invoke } from '@tauri-apps/api/core';
+import { connect, isAppError, ping, translateError } from './ipc';
 import { setLocale, t } from './i18n.svelte';
+
+const invokeMock = vi.mocked(invoke);
 
 const KNOWN_CODES = [
   'PROTOCOL',
@@ -80,5 +86,54 @@ describe('translateError', () => {
   it('rejects non AppError shapes', () => {
     expect(isAppError({ code: 'DB' })).toBe(false);
     expect(isAppError(null)).toBe(false);
+  });
+});
+
+describe('ipc rejections', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('rethrows the original AppError so connect failures translate once', async () => {
+    const appError = { code: 'LOGIN_REJECTED', message: 'bad' };
+    invokeMock.mockRejectedValue(appError);
+    let caught: unknown;
+    try {
+      await connect();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBe(appError);
+    expect(isAppError(caught)).toBe(true);
+    const message = translateError(caught);
+    expect(message).toBe(t('errorLoginRejected'));
+    expect(message).not.toBe(t('errorUnexpected'));
+  });
+
+  it.each([
+    { code: 'INVALID_INPUT', expected: () => t('errorInvalidInput') },
+    { code: 'TIMEOUT', expected: () => t('errorTimeout') },
+  ])('maps $code rejections to localized text', async ({ code, expected }) => {
+    invokeMock.mockRejectedValue({ code, message: 'detail' });
+    let caught: unknown;
+    try {
+      await ping();
+    } catch (error) {
+      caught = error;
+    }
+    expect(translateError(caught)).toBe(expected());
+  });
+
+  it('keeps non-AppError rejections intact and falls back to localized generic', async () => {
+    const failure = new Error('boom');
+    invokeMock.mockRejectedValue(failure);
+    let caught: unknown;
+    try {
+      await ping();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBe(failure);
+    expect(translateError(caught)).toBe(t('errorUnexpected'));
   });
 });

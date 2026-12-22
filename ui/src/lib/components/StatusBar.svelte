@@ -49,7 +49,11 @@
   const volume = $derived(
     dragging_volume ? drag_volume : clampVolume(player?.volume ?? 1),
   );
-  const error_message = $derived(action_error ?? poll_failed ?? player?.error ?? null);
+  const error_message = $derived(
+    action_error ??
+      poll_failed ??
+      (player?.error ? translateError({ code: 'AUDIO', message: player.error }) : null),
+  );
 
   async function refreshPlayer(): Promise<void> {
     if (destroyed || polling) return;

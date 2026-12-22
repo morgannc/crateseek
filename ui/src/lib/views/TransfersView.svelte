@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TransferDto } from '../ipc';
+  import { translateError, type TransferDto } from '../ipc';
   import { t } from '../i18n.svelte';
   import { formatBytes, progressPercent } from '../format';
   import type { TableAction, TableColumn, TableRow } from '../table';
@@ -55,7 +55,9 @@
   let rows = $derived<TableRow[]>(
     transfers.map((item) => {
       const pct = progressPercent(item.offset, item.size);
-      const label = stateLabel(item) + (item.error ? ` — ${item.error}` : '');
+      const label =
+        stateLabel(item) +
+        (item.error ? ` — ${translateError({ code: 'TRANSFER', message: item.error })}` : '');
       return {
         id: String(item.id),
         cells: [
