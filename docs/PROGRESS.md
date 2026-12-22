@@ -51,7 +51,7 @@ Next: phase 3.
 - Planned `crates/metadata`: rate-limited HTTP client + disk cache (metadata/covers 30 d, news 6 h, stale-cache offline fallback), providers Deezer/iTunes/MusicBrainz/Cover Art Archive/RSS+Atom feeds with capability flags and trait methods, filename parsing + matching (ISRC first, fuzzy score, duration tolerance 3 s, threshold, never overwrite tags), genre taxonomy map, aggregator with news fallback, cover image byte fetch for the Rust image cache.
 - Planned tests: recorded fixtures per provider served by a local test HTTP server (no live network in tests), UA/rate-limit/cache-TTL/offline tests, 30+ filename shapes, matching and genre mapping tests.
 - Planned integration: Tauri `get_news`, `fetch_cover_image`, `resolve_genre`, `open_external`; Bootstrap genre taxonomy; News cover grid with genre/source/period filters, "Search on Soulseek" prefill and store links; SearchView genre filter resolving visible rows lazily and showing `unknown` when unresolved (providers down remains usable).
-- Last gate passed at commit `0719604`. Follow the Agent workflow rules in `AGENTS.md`; re-run the full gate before committing each phase/subphase.
+- Last gate passed at commit `9139956`. Follow the Agent workflow rules in `AGENTS.md`; re-run the full gate before committing each phase/subphase.
 
 ## Phase 1-3 acceptance audit fixes (done)
 - [x] Phase 1: mock search returns full virtual paths; proptest malformed/truncated/oversized + decompressed cap; default server port 2242 + resolver test; embedded distributed unpack/forward, parent/branch tests; mock delay/connect-failure and unknown-server-message tests
@@ -94,7 +94,7 @@ Next: phase 6.
 - [x] UI smoke tests with `@testing-library/svelte` + jsdom covering search submit/score/download activation, transfer rendering/action, StatusBar track/toggle/interval cleanup (66 UI tests total)
 - [x] Packaging: Tauri config bundle metadata/icons/license; `.github/workflows/release.yml` matrix for deb+AppImage / msi+nsis / dmg, unsigned note, artifacts only, no credentials; local debug `.deb` built successfully (`Crateseek_0.1.0_amd64.deb`)
 - [x] Docs: README (features, SVG screenshot placeholders, prerequisites, clean-clone build, legal), ARCHITECTURE, RELEASE, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, MANUAL_TESTS release checklist
-- [x] Clean-copy verification from README commands: `npm ci`, `npm run check`, `npm test`, `npm run build` and fresh `cargo check --workspace --all-targets` (444 crates) passed; full gate passed on working tree
+- [x] Clean-copy verification from README commands: `npm ci`, `npm run check`, `npm test`, `npm run build` and fresh `cargo check --workspace --all-targets` (444 crates) passed; after commit `9139956`, a fresh local `git clone` repeated the same frontend commands + `cargo check --workspace --all-targets` successfully; full gate passed on working tree
 - [x] Secret/personal-path scan: no real secrets/home paths; removed tracked `.kilo/agent-manager.json`; removed GPL-incompatible `OpenSSL` from deny allowlist (cargo deny passes)
 - [ ] Unverified: AppImage build (patchelf/appimagetool unavailable here), Windows msi/nsis and macOS dmg builds, real-network GUI/manual checklists, screen-reader/real-app smoke run
 - Full gate at end: 248 Rust tests before final UI-only cleanup, 66 UI tests, clippy/deny/check/build green; debug `.deb` bundle verified.
