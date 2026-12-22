@@ -181,6 +181,7 @@
     50% { opacity: 1; transform: scale(1); }
   }
   .group-list {
+    flex: 1 1 auto;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -189,6 +190,10 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+  }
+  .group-list > li,
+  .user-group {
+    flex: 0 0 auto;
   }
   .user-group {
     border: 1px solid var(--line);
@@ -202,6 +207,7 @@
     background: transparent;
     color: var(--text);
     width: 100%;
+    min-height: 2.25rem;
     display: flex;
     align-items: center;
     gap: 0.55rem;
