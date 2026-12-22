@@ -21,7 +21,7 @@
     on_rescan: () => void;
   } = $props();
 
-  const columns: TableColumn[] = [
+  let columns = $derived<TableColumn[]>([
     { label: t('colTitle'), sortable: true, width: 'minmax(9rem, 1.2fr)' },
     { label: t('colUser'), sortable: true, width: 'minmax(8rem, 1fr)' },
     { label: t('colFolder'), sortable: true, width: 'minmax(10rem, 1.4fr)' },
@@ -29,7 +29,7 @@
     { label: t('colBitrate'), sortable: true, align: 'right', width: '7rem' },
     { label: t('colDuration'), sortable: true, align: 'right', width: '6rem' },
     { label: t('colSize'), sortable: true, align: 'right', width: '7rem' },
-  ];
+  ]);
 
   let rows = $derived<TableRow[]>(
     files.map((file) => ({

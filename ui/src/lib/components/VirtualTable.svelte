@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import '../../styles/virtual-table.css';
-  import { computeVirtualWindow, sortRows } from '../virtual';
+  import { computeVirtualWindow, menuFocusIndex, sortRows } from '../virtual';
   import type { TableAction, TableColumn, TableRow } from '../table';
 
   let {
@@ -39,6 +39,8 @@
   let sortAscending = $state(true);
   let focusedIndex = $state(-1);
   let menu = $state<{ x: number; y: number; row: TableRow } | null>(null);
+  let menuIndex = $state(-1);
+  let menuEl: HTMLDivElement | undefined = $state();
   const tableId = `vt-${Math.random().toString(36).slice(2, 10)}`;
 
   let sortedRows = $derived(
@@ -102,10 +104,80 @@
     }
   }
 
+  function menuDisabled(row: TableRow): boolean[] {
+    return actions.map((item) => item.disabled?.(row) ?? false);
+  }
+
+  async function focusMenuItem(index: number) {
+    menuIndex = index;
+    await tick();
+    const items = menuEl?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    if (items && index >= 0 && index < items.length) items[index].focus();
+    else menuEl?.focus();
+  }
+
+  async function restoreRowFocus(rowId: string) {
+    await tick();
+    const index = sortedRows.findIndex((row) => row.id === rowId);
+    if (index >= 0) document.getElementById(`${tableId}-row-${index}`)?.focus();
+  }
+
+  function closeMenu(restoreFocus = false) {
+    const row = menu?.row;
+    menu = null;
+    menuIndex = -1;
+    if (restoreFocus && row) void restoreRowFocus(row.id);
+  }
+
+  async function openMenu(x: number, y: number, row: TableRow) {
+    selectRow(row);
+    menu = {
+      x: Math.max(0, Math.min(x, window.innerWidth - 200)),
+      y: Math.max(0, Math.min(y, window.innerHeight - 220)),
+      row,
+    };
+    menuIndex = -1;
+    await tick();
+    await focusMenuItem(menuFocusIndex(menuDisabled(row), -1, 'ArrowDown'));
+  }
+
   function openRowMenu(event: MouseEvent, row: TableRow) {
     event.preventDefault();
-    selectRow(row);
-    menu = { x: Math.min(event.clientX, window.innerWidth - 200), y: Math.min(event.clientY, window.innerHeight - 220), row };
+    void openMenu(event.clientX, event.clientY, row);
+  }
+
+  async function onMenuKey(event: KeyboardEvent) {
+    if (!menu) return;
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      activateMenuItem(menuIndex);
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = menuFocusIndex(menuDisabled(menu.row), menuIndex, event.key);
+      if (next >= 0) await focusMenuItem(next);
+    }
+  }
+
+  function activateMenuItem(index: number) {
+    if (!menu) return;
+    const item = actions[index];
+    if (!item) return;
+    const row = menu.row;
+    if (item.disabled?.(row) ?? false) return;
+    menu = null;
+    menuIndex = -1;
+    item.action(row);
+    void restoreRowFocus(row.id);
   }
 
   async function moveFocus(to: number) {
@@ -163,25 +235,23 @@
         event.preventDefault();
         if (actions.length > 0) {
           const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-          selectRow(row);
-          menu = { x: rect.left + 24, y: rect.top + 16, row };
+          void openMenu(rect.left + 24, rect.top + 16, row);
         }
         break;
       case 'Escape':
-        menu = null;
+        closeMenu(true);
         break;
       default:
         if (event.shiftKey && event.key === 'F10' && actions.length > 0) {
           event.preventDefault();
           const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-          selectRow(row);
-          menu = { x: rect.left + 24, y: rect.top + 16, row };
+          void openMenu(rect.left + 24, rect.top + 16, row);
         }
     }
   }
 </script>
 
-<svelte:window onclick={() => (menu = null)} onkeydown={(event) => { if (event.key === 'Escape') menu = null; }} />
+<svelte:window onclick={() => { if (menu) closeMenu(); }} />
 
 {#if loading}
   <div class="vt-state" aria-live="polite">
@@ -261,17 +331,26 @@
 {/if}
 
 {#if menu && actions.length > 0}
-  <div class="vt-menu" role="menu" style:left={`${menu.x}px`} style:top={`${menu.y}px`}>
-    {#each actions as item (item.label)}
+  <div
+    class="vt-menu"
+    role="menu"
+    tabindex="-1"
+    style:left={`${menu.x}px`}
+    style:top={`${menu.y}px`}
+    bind:this={menuEl}
+    onkeydown={onMenuKey}
+  >
+    {#each actions as item, index (item.label)}
       {@const disabled = item.disabled?.(menu.row) ?? false}
       <button
         type="button"
         role="menuitem"
+        tabindex="-1"
         disabled={disabled}
+        onfocus={() => (menuIndex = index)}
         onclick={(event) => {
           event.stopPropagation();
-          item.action(menu!.row);
-          menu = null;
+          activateMenuItem(index);
         }}
       >
         {item.label}

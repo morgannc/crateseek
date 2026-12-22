@@ -3,9 +3,12 @@
 #![forbid(unsafe_code)]
 
 mod config;
+mod distributed;
+mod path;
 mod peer;
 mod peer_session;
 mod server;
+mod transfer;
 
 use crateseek_protocol::ProtocolError;
 use thiserror::Error;

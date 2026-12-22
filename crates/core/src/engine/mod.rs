@@ -3,13 +3,13 @@ use crate::error::CoreError;
 use crate::search::{SearchDelta, SearchFilters, SearchManager, SearchTab};
 use crate::session::{ClientConfig, Session, SessionEvent};
 use crate::settings::{PasswordStore, Settings, SettingsStore};
-use crate::shares::{ScanReport, scan_shares, share_index_from_rows};
+use crate::shares::share_index_from_rows;
 use crate::transfer_io::{DownloadOutcome, UploadOutcome};
 use crate::transfers::{
     TransferDirection as LocalDirection, TransferManager, TransferRecord, TransferState,
 };
 use crateseek_protocol::{ConnectionType, PeerMessage, ShareFolder, SharedFile};
-pub use resolver::resolve_server_addr;
+pub use resolver::{resolve_addr_str, resolve_server_addr};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -20,9 +20,10 @@ use tokio::sync::mpsc;
 mod network;
 mod peer_handlers;
 mod resolver;
+mod scan;
 mod session_events;
 
-pub const DEFAULT_SERVER_ADDR: &str = "server.slsknet.org:2271";
+pub const DEFAULT_SERVER_ADDR: &str = "server.slsknet.org:2242";
 
 #[derive(Debug)]
 pub enum EngineEvent {
@@ -68,6 +69,8 @@ pub struct Engine {
     download_tokens: HashMap<u32, i64>,
     upload_tokens: HashMap<u32, i64>,
     next_token: u32,
+    last_scan: Option<tokio::time::Instant>,
+    scan_interval: Duration,
 }
 
 impl Engine {
@@ -94,6 +97,8 @@ impl Engine {
             download_tokens: HashMap::new(),
             upload_tokens: HashMap::new(),
             next_token: 1,
+            last_scan: None,
+            scan_interval: scan::SHARE_SCAN_INTERVAL,
         })
     }
 
@@ -132,6 +137,9 @@ impl Engine {
             self.settings_store
                 .save_password(&settings.username, &password);
         }
+        if self.settings.share_folders != settings.share_folders {
+            self.last_scan = None;
+        }
         self.settings = settings;
         Ok(!self.settings.username.is_empty()
             && self
@@ -167,16 +175,6 @@ impl Engine {
         self.settings_store
             .get_password(&self.settings.username)
             .or_else(|| self.session_password.clone())
-    }
-
-    pub async fn scan_shares(&mut self) -> Result<ScanReport, CoreError> {
-        let report = scan_shares(&self.db, &self.settings.share_folders).await?;
-        let rows = self.db.list_shared_files().await?;
-        let index = share_index_from_rows(&rows);
-        if let Some(session) = self.session.as_mut() {
-            session.set_shares(index);
-        }
-        Ok(report)
     }
 
     pub async fn connect_to(&mut self, server_addr: SocketAddr) -> Result<(), CoreError> {
@@ -356,6 +354,9 @@ impl Engine {
     }
 
     pub async fn next_event(&mut self, wait: Duration) -> Result<Option<EngineEvent>, CoreError> {
+        if let Err(err) = self.maybe_background_scan().await {
+            tracing::warn!(error = %err, "background share scan failed");
+        }
         loop {
             enum Poll {
                 Session(Result<SessionEvent, CoreError>),

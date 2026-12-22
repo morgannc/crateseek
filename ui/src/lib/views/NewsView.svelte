@@ -126,9 +126,7 @@
     <div class="state">
       <strong>{error ? t('newsLoadError') : t('newsEmpty')}</strong>
       <p>{error ?? t('newsEmptyHint')}</p>
-      {#if error}
-        <button type="button" class="ghost" onclick={() => void load()}>{t('retry')}</button>
-      {/if}
+      <button type="button" class="ghost" onclick={() => void load()}>{t('retry')}</button>
     </div>
   {:else if filtered.length === 0}
     <div class="state">

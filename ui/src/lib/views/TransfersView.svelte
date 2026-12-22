@@ -43,14 +43,14 @@
     return parts[parts.length - 1] || path;
   }
 
-  const columns: TableColumn[] = [
+  let columns = $derived<TableColumn[]>([
     { label: t('colDirection'), sortable: true, width: '6.5rem' },
     { label: t('colUser'), sortable: true, width: '9rem' },
     { label: t('colFile'), sortable: true, width: 'minmax(14rem, 2fr)' },
     { label: t('colSize'), sortable: true, align: 'right', width: '7rem' },
     { label: t('colProgress'), sortable: true, align: 'right', width: '12rem' },
     { label: t('colState'), sortable: true, width: '10rem' },
-  ];
+  ]);
 
   let rows = $derived<TableRow[]>(
     transfers.map((item) => {
@@ -59,7 +59,7 @@
       return {
         id: String(item.id),
         cells: [
-          item.direction === 'download' ? t('download') : 'Upload',
+          item.direction === 'download' ? t('download') : t('upload'),
           item.username,
           fileName(item.remote_path),
           formatBytes(item.size),
@@ -71,7 +71,7 @@
     }),
   );
 
-  const actions: TableAction[] = [
+  let actions = $derived<TableAction[]>([
     {
       label: t('pause'),
       action: (row) => on_pause((row.raw as TransferDto).id),
@@ -85,13 +85,13 @@
     {
       label: t('retryTransfer'),
       action: (row) => on_retry((row.raw as TransferDto).id),
-      disabled: (row) => ![ 'paused', 'failed'].includes((row.raw as TransferDto).state),
+      disabled: (row) => !['paused', 'failed'].includes((row.raw as TransferDto).state),
     },
     {
       label: t('cancelTransfer'),
       action: (row) => on_cancel((row.raw as TransferDto).id),
     },
-  ];
+  ]);
 </script>
 
 <section class="view">
@@ -102,7 +102,7 @@
     </div>
   </header>
 
-  {#if error}
+  {#if error && transfers.length > 0}
     <div class="banner error" role="alert">{error}</div>
   {/if}
 
@@ -112,7 +112,7 @@
       {rows}
       {actions}
       loading={loading}
-      error={null}
+      error={transfers.length === 0 ? error : null}
       selected_id={selectedId === null ? null : String(selectedId)}
       empty_title={t('transfersEmpty')}
       empty_hint={t('transfersEmptyHint')}

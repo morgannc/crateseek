@@ -52,3 +52,11 @@ Next: phase 3.
 - Planned tests: recorded fixtures per provider served by a local test HTTP server (no live network in tests), UA/rate-limit/cache-TTL/offline tests, 30+ filename shapes, matching and genre mapping tests.
 - Planned integration: Tauri `get_news`, `fetch_cover_image`, `resolve_genre`, `open_external`; Bootstrap genre taxonomy; News cover grid with genre/source/period filters, "Search on Soulseek" prefill and store links; SearchView genre filter resolving visible rows lazily and showing `unknown` when unresolved (providers down remains usable).
 - Last gate passed at commit `0719604`. Follow the Agent workflow rules in `AGENTS.md`; re-run the full gate before committing each phase/subphase.
+
+## Phase 1-3 acceptance audit fixes (done)
+- [x] Phase 1: mock search returns full virtual paths; proptest malformed/truncated/oversized + decompressed cap; default server port 2242 + resolver test; embedded distributed unpack/forward, parent/branch tests; mock delay/connect-failure and unknown-server-message tests
+- [x] Phase 2: upload speed limit fixed to KB/s (1024 B/s), background periodic incremental share scan, tests for slots/block/pause/cancel/restart/browse/download-folder/tags; keyring-unavailable launch prompt; reactive i18n + translated hardcoded strings; keyboard context menu focus/navigation; Transfers loading/error states
+- [x] Phase 3: news endpoints use 6 h `CacheKind::News`, audio extension stripping in normalizers, NewsView always offers Retry when empty/providers down
+- [x] Full gate passed after fixes: 137 Rust tests, 29 UI tests, clippy/deny/check/build green
+
+Next: phase 4.

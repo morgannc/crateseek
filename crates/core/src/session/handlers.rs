@@ -1,8 +1,7 @@
 use super::*;
 use crate::peer::{dial_direct, dial_pierce};
 use crateseek_protocol::{
-    ConnectToPeerResponse, DistributedMessage, ParentCandidate, PeerInitMessage, ServerRequest,
-    ServerResponse,
+    ConnectToPeerResponse, ParentCandidate, PeerInitMessage, ServerRequest, ServerResponse,
 };
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -210,14 +209,8 @@ impl Session {
                 distrib_code,
                 distrib_payload,
             } => {
-                if distrib_code != 3 {
-                    return Ok(None);
-                }
-                let mut body = Vec::with_capacity(distrib_payload.len() + 1);
-                body.push(distrib_code);
-                body.extend_from_slice(&distrib_payload);
-                let message = DistributedMessage::decode(&body)?;
-                self.handle_distributed("server".to_owned(), message).await
+                self.handle_server_embedded(distrib_code, distrib_payload)
+                    .await
             }
             ServerResponse::PossibleParents(candidates) => {
                 self.handle_possible_parents(candidates).await?;
@@ -266,29 +259,31 @@ impl Session {
                 continue;
             };
             let addr = SocketAddr::new(IpAddr::V4(candidate.ip), port);
-            self.parents
+            let entry = self
+                .parents
                 .entry(candidate.username.clone())
                 .or_insert(ParentInfo {
-                    addr,
+                    addr: Some(addr),
                     level: None,
                     root: None,
                 });
+            entry.addr = Some(addr);
         }
         if self.parent.is_some() {
             return Ok(());
         }
-        let Some(candidate) = self
-            .parents
-            .iter()
-            .find(|(name, info)| {
-                info.level.is_none()
-                    && *name != &self.config.username
-                    && !self
-                        .peers
-                        .contains_key(&((*name).clone(), ConnectionType::Distributed))
-            })
-            .map(|(name, info)| (name.clone(), info.addr))
-        else {
+        let Some(candidate) = self.parents.iter().find_map(|(name, info)| {
+            if info.level.is_none()
+                && name.as_str() != self.config.username.as_str()
+                && !self
+                    .peers
+                    .contains_key(&((*name).clone(), ConnectionType::Distributed))
+            {
+                info.addr.map(|addr| (name.clone(), addr))
+            } else {
+                None
+            }
+        }) else {
             return Ok(());
         };
         if let Ok(stream) = dial_direct(

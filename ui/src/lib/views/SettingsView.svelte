@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { SettingsInput, SettingsView } from '../ipc';
-  import { t, locale, setLocale, type Locale } from '../i18n.svelte';
+  import { t, locale, setLocale, type Locale, type TranslationKey } from '../i18n.svelte';
   import { theme, toggleTheme } from '../theme.svelte';
 
   let {
@@ -27,7 +27,8 @@
   let maxResults = $state('');
   let blockedUsers = $state('');
   let feedUrls = $state('');
-  let localError = $state<string | null>(null);
+  let localErrorKey = $state<TranslationKey | null>(null);
+  let localError = $derived(localErrorKey ? t(localErrorKey) : null);
 
   $effect(() => {
     const next = settings;
@@ -55,25 +56,25 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    localError = null;
+    localErrorKey = null;
     const port = parseNumber(listenPort);
     const slots = parseNumber(uploadSlots);
     const max = parseNumber(maxResults);
     const limit = speedLimit.trim() ? parseNumber(speedLimit) : null;
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      localError = 'Listen port must be between 1 and 65535.';
+      localErrorKey = 'listenPortInvalid';
       return;
     }
     if (!Number.isInteger(slots) || slots < 1) {
-      localError = 'Upload slots must be at least 1.';
+      localErrorKey = 'uploadSlotsInvalid';
       return;
     }
     if (!Number.isInteger(max) || max < 1) {
-      localError = 'Stored results must be at least 1.';
+      localErrorKey = 'maxResultsInvalid';
       return;
     }
     if (limit !== null && (!Number.isFinite(limit) || limit < 1)) {
-      localError = 'Upload limit must be a positive number or blank.';
+      localErrorKey = 'speedLimitInvalid';
       return;
     }
     await on_save({

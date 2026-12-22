@@ -2,37 +2,13 @@
   import { onMount } from 'svelte';
   import type { UnlistenFn } from '@tauri-apps/api/event';
   import {
-    bootstrap,
-    browseFolder,
-    browseUser,
-    connect,
-    disconnect,
-    downloadFolder,
-    enqueueDownload,
-    listSharedFiles,
-    onBackendEvents,
-    pauseTransfer,
-    resumeTransfer,
-    retryTransfer,
-    cancelTransfer,
-    saveSettings,
-    scanShares,
-    startSearch,
-    stopSearch,
-    translateError,
-    type BackendEvent,
-    type Bootstrap,
-    type BrowseSharesDto,
-    type FileDto,
-    type GenreDto,
-    type ScanReportDto,
-    type SearchDeltaDto,
-    type SearchFiltersDto,
-    type SearchTabDto,
-    type SettingsInput,
-    type SettingsView as SettingsData,
-    type ShareFileDto,
-    type TransferDto,
+    bootstrap, browseFolder, browseUser, connect, disconnect, downloadFolder, enqueueDownload,
+    listSharedFiles, listTransfers, onBackendEvents, pauseTransfer, resumeTransfer, retryTransfer, cancelTransfer,
+    saveSettings, scanShares, startSearch, stopSearch, translateError, unlockAccount,
+  } from './lib/ipc';
+  import type {
+    BackendEvent, Bootstrap, BrowseSharesDto, FileDto, GenreDto, ScanReportDto, SearchDeltaDto,
+    SearchFiltersDto, SearchTabDto, SettingsInput, SettingsView as SettingsData, ShareFileDto, TransferDto,
   } from './lib/ipc';
   import { initLocale, t } from './lib/i18n.svelte';
   import { initTheme } from './lib/theme.svelte';
@@ -46,6 +22,8 @@
   import Wizard from './lib/views/Wizard.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
+  import PasswordPrompt from './lib/components/PasswordPrompt.svelte';
+  import { requiresPasswordPrompt } from './lib/password';
 
   type ViewName = 'search' | 'transfers' | 'browse' | 'library' | 'news' | 'playlists' | 'following' | 'settings';
 
@@ -67,7 +45,8 @@
   let browse = $state<BrowseSharesDto | null>(null);
   let browseLoading = $state(false);
   let browseError = $state<string | null>(null);
-  let transfersLoaded = $state(true);
+  let transfersLoaded = $state(false);
+  let transfersError = $state<string | null>(null);
   let libraryLoading = $state(false);
   let libraryError = $state<string | null>(null);
   let scanReport = $state<ScanReportDto | null>(null);
@@ -76,6 +55,10 @@
   let settingsSaved = $state(false);
   let wizardBusy = $state(false);
   let wizardError = $state<string | null>(null);
+  let passwordPromptOpen = $state(false);
+  let passwordBusy = $state(false);
+  let passwordError = $state<string | null>(null);
+  let connectAfterUnlock = $state(false);
   let unlisten: UnlistenFn | undefined;
 
   function applyBootstrap(data: Bootstrap): void {
@@ -85,68 +68,45 @@
     sharedFiles = data.shared_files;
     genres = data.genres;
     connected = data.connected;
+    if (data.settings.password_available) passwordPromptOpen = false;
+    else if (requiresPasswordPrompt(data.settings)) passwordPromptOpen = true;
     if (activeSearch === null || !data.searches.some((tab) => tab.id === activeSearch)) activeSearch = data.searches[0]?.id ?? null;
   }
 
   async function loadBootstrap(): Promise<void> {
     initialLoading = true;
     initialError = null;
-    try {
-      applyBootstrap(await bootstrap());
-    } catch (error) {
-      initialError = translateError(error);
-    } finally {
-      initialLoading = false;
-    }
+    try { applyBootstrap(await bootstrap()); }
+    catch (error) { initialError = translateError(error); }
+    finally { initialLoading = false; }
   }
 
   function applyDelta(delta: SearchDeltaDto): void {
     searches = searches.map((tab) =>
       tab.id === delta.search_id
-        ? {
-            ...tab,
-            results: [...tab.results, ...delta.added],
-            result_count: delta.result_count,
-            truncated: delta.truncated,
-          }
+        ? { ...tab, results: [...tab.results, ...delta.added], result_count: delta.result_count, truncated: delta.truncated }
         : tab,
     );
   }
 
   function handleEvents(events: BackendEvent[]): void {
     for (const event of events) {
-      if (event.search_delta) {
-        applyDelta(event.search_delta);
-      }
-      if (event.transfers) {
-        transfers = event.transfers;
-        transfersLoaded = true;
-      }
-      if (event.browse) {
-        browse = event.browse;
-        browseLoading = false;
-        browseError = null;
-      }
-      if (event.folder_contents && browse) {
+      if (event.search_delta) applyDelta(event.search_delta);
+      if (event.transfers) { transfers = event.transfers; transfersLoaded = true; }
+      if (event.browse) { browse = event.browse; browseLoading = false; browseError = null; }
+      if (event.folder_contents && browse && event.folder_contents.username === browse.username) {
         const contents = event.folder_contents;
-        if (contents.username === browse.username) {
-          const folders = [...browse.folders];
-          for (const incoming of contents.folders) {
-            const index = folders.findIndex((folder) => folder.path === incoming.path);
-            if (index >= 0) folders[index] = incoming;
-            else folders.push(incoming);
-          }
-          browse = { ...browse, folders };
-          browseLoading = false;
+        const folders = [...browse.folders];
+        for (const incoming of contents.folders) {
+          const index = folders.findIndex((folder) => folder.path === incoming.path);
+          if (index >= 0) folders[index] = incoming; else folders.push(incoming);
         }
-      }
-      if (event.connected !== undefined && event.connected !== null) {
-        connected = event.connected;
-      }
-      if (event.kind === 'error' && event.message) {
-        globalError = event.message;
+        browse = { ...browse, folders };
         browseLoading = false;
-        browseError = event.message;
+      }
+      if (event.connected !== undefined && event.connected !== null) connected = event.connected;
+      if (event.kind === 'error' && event.message) {
+        globalError = event.message; browseLoading = false; browseError = event.message;
       }
     }
   }
@@ -156,22 +116,57 @@
     initTheme();
     void (async () => {
       await loadBootstrap();
-      try {
-        unlisten = await onBackendEvents(handleEvents);
-      } catch (error) {
-        globalError = translateError(error);
-      }
+      try { unlisten = await onBackendEvents(handleEvents); }
+      catch (error) { globalError = translateError(error); }
     })();
     return () => unlisten?.();
   });
 
+  async function loadTransfers(): Promise<void> {
+    transfersLoaded = false;
+    transfersError = null;
+    try { transfers = await listTransfers(); }
+    catch (error) { transfersError = translateError(error); }
+    finally { transfersLoaded = true; }
+  }
+
+  function navigate(next: ViewName): void {
+    view = next;
+    if (next === 'transfers') void loadTransfers();
+  }
+
   async function handleConnect(): Promise<void> {
     globalError = null;
-    try {
-      if (connected) await disconnect(); else await connect();
-    } catch (error) {
-      globalError = translateError(error);
+    if (!connected && settings && !settings.password_available) {
+      connectAfterUnlock = true;
+      passwordError = null;
+      passwordPromptOpen = true;
+      return;
     }
+    try { if (connected) await disconnect(); else await connect(); }
+    catch (error) { globalError = translateError(error); }
+  }
+
+  function dismissPasswordPrompt(): void {
+    if (passwordBusy) return;
+    passwordPromptOpen = false; passwordError = null; connectAfterUnlock = false;
+  }
+
+  async function handleUnlock(password: string): Promise<void> {
+    passwordBusy = true;
+    passwordError = null;
+    try {
+      const saved = await unlockAccount(password);
+      if (settings) settings = { ...settings, password_available: true, password_saved: saved };
+      passwordPromptOpen = false;
+      const shouldConnect = connectAfterUnlock;
+      connectAfterUnlock = false;
+      if (shouldConnect) {
+        try { await connect(); }
+        catch (error) { globalError = translateError(error); }
+      }
+    } catch (error) { passwordError = translateError(error); }
+    finally { passwordBusy = false; }
   }
 
   async function handleStartSearch(filters: SearchFiltersDto): Promise<void> {
@@ -181,11 +176,8 @@
       const tab = await startSearch(filters);
       searches = [tab, ...searches.filter((existing) => existing.id !== tab.id)];
       activeSearch = tab.id;
-    } catch (error) {
-      searchError = translateError(error);
-    } finally {
-      searchBusy = false;
-    }
+    } catch (error) { searchError = translateError(error); }
+    finally { searchBusy = false; }
   }
 
   async function handleStopSearch(id: number): Promise<void> {
@@ -193,9 +185,7 @@
     try {
       await stopSearch(id);
       searches = searches.map((tab) => (tab.id === id ? { ...tab, stopped: true } : tab));
-    } catch (error) {
-      searchError = translateError(error);
-    }
+    } catch (error) { searchError = translateError(error); }
   }
 
   async function handleDownload(username: string, path: string, size: number): Promise<void> {
@@ -203,9 +193,7 @@
     try {
       await enqueueDownload(username, path, size);
       notice = `${t('download')}: ${path.split(/[\\/]/).pop() ?? path}`;
-    } catch (error) {
-      globalError = translateError(error);
-    }
+    } catch (error) { globalError = translateError(error); }
   }
 
   async function handleBrowseUser(username: string): Promise<void> {
@@ -213,45 +201,30 @@
     browse = null;
     browseError = null;
     browseLoading = true;
-    try {
-      await browseUser(username);
-    } catch (error) {
-      browseError = translateError(error);
-      browseLoading = false;
-    }
+    try { await browseUser(username); }
+    catch (error) { browseError = translateError(error); browseLoading = false; }
   }
 
   function handleSearchFromNews(query: string): void { searchPrefill = query; view = 'search'; }
 
   async function handleLoadFolder(username: string, folder: string): Promise<void> {
     browseError = null;
-    try {
-      await browseFolder(username, folder);
-    } catch (error) {
-      browseError = translateError(error);
-    }
+    try { await browseFolder(username, folder); }
+    catch (error) { browseError = translateError(error); }
   }
 
   async function handleDownloadFolder(username: string, files: FileDto[]): Promise<void> {
     globalError = null;
     try {
-      await downloadFolder(
-        username,
-        files.map((file) => ({ path: file.path, size: file.size })),
-      );
+      await downloadFolder(username, files.map((file) => ({ path: file.path, size: file.size })));
       notice = `${t('downloadFolder')}: ${files.length}`;
-    } catch (error) {
-      globalError = translateError(error);
-    }
+    } catch (error) { globalError = translateError(error); }
   }
 
   async function transferAction(action: (id: number) => Promise<unknown>, id: number): Promise<void> {
     globalError = null;
-    try {
-      await action(id);
-    } catch (error) {
-      globalError = translateError(error);
-    }
+    try { await action(id); }
+    catch (error) { globalError = translateError(error); }
   }
 
   async function handleRescan(): Promise<void> {
@@ -260,11 +233,8 @@
     try {
       scanReport = await scanShares();
       sharedFiles = await listSharedFiles();
-    } catch (error) {
-      libraryError = translateError(error);
-    } finally {
-      libraryLoading = false;
-    }
+    } catch (error) { libraryError = translateError(error); }
+    finally { libraryLoading = false; }
   }
 
   async function handleSaveSettings(input: SettingsInput): Promise<void> {
@@ -275,14 +245,9 @@
       applyBootstrap(await saveSettings(input));
       settingsSaved = true;
       notice = t('settingsSaved');
-      if (view === 'search') {
-        sharedFiles = await listSharedFiles();
-      }
-    } catch (error) {
-      settingsError = translateError(error);
-    } finally {
-      settingsSaving = false;
-    }
+      if (view === 'search') sharedFiles = await listSharedFiles();
+    } catch (error) { settingsError = translateError(error); }
+    finally { settingsSaving = false; }
   }
 
   async function handleWizardFinish(input: SettingsInput): Promise<void> {
@@ -291,11 +256,8 @@
     try {
       applyBootstrap(await saveSettings(input));
       settingsSaved = true;
-    } catch (error) {
-      wizardError = translateError(error);
-    } finally {
-      wizardBusy = false;
-    }
+    } catch (error) { wizardError = translateError(error); }
+    finally { wizardBusy = false; }
   }
 </script>
 
@@ -315,7 +277,7 @@
   <Wizard settings={settings} busy={wizardBusy} error={wizardError} on_finish={handleWizardFinish} />
 {:else if settings}
   <div class="app-shell">
-    <Sidebar {view} {settings} on_navigate={(next) => (view = next)} />
+    <Sidebar {view} {settings} on_navigate={navigate} />
 
     <div class="workspace">
       <div class="top-banners">
@@ -350,7 +312,7 @@
         {:else if view === 'transfers'}
           <TransfersView
             {transfers}
-            error={globalError}
+            error={transfersError ?? globalError}
             loading={!transfersLoaded}
             on_pause={(id) => void transferAction(pauseTransfer, id)}
             on_resume={(id) => void transferAction(resumeTransfer, id)}
@@ -396,4 +358,14 @@
       <StatusBar {connected} on_connect={() => void handleConnect()} />
     </div>
   </div>
+
+  {#if passwordPromptOpen}
+    <PasswordPrompt
+      username={settings.username}
+      busy={passwordBusy}
+      error={passwordError}
+      on_submit={handleUnlock}
+      on_dismiss={dismissPasswordPrompt}
+    />
+  {/if}
 {/if}

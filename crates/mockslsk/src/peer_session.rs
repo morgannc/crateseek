@@ -1,16 +1,17 @@
+use crate::distributed::handle_distributed_session;
+use crate::path::{find_shared_file, full_virtual_path, normalize_folders, normalize_virtual_path};
 use crate::peer::MockPeerConfig;
+use crate::transfer::upload_to_client;
 use crateseek_protocol::{
-    ConnectionType, FileOffset, FileSearchResponse, FileTransferInit, FolderContentsResponse,
+    ConnectionType, DistributedMessage, FileSearchResponse, FolderContentsResponse,
     PeerInitMessage, PeerMessage, ShareFolder, SharedFile, SharedFileListResponse,
     TransferDirection, UserInfoResponse, read_peer_init, read_peer_message, write_peer_init,
     write_peer_message,
 };
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout};
 
@@ -53,6 +54,7 @@ pub(crate) async fn handle_incoming_connection(
     config: MockPeerConfig,
     pending: Arc<Mutex<HashMap<u32, PendingIndirect>>>,
     received: Arc<Mutex<Vec<PeerMessage>>>,
+    received_distributed: Arc<Mutex<Vec<DistributedMessage>>>,
 ) {
     let init = match timeout(Duration::from_secs(5), read_peer_init(&mut stream)).await {
         Ok(Ok(Some(init))) => init,
@@ -84,6 +86,12 @@ pub(crate) async fn handle_incoming_connection(
             ..
         } => {
             handle_peer_session(stream, config, received, None).await;
+        }
+        PeerInitMessage::PeerInit {
+            connection_type: ConnectionType::Distributed,
+            ..
+        } => {
+            handle_distributed_session(stream, config, received_distributed).await;
         }
         _ => {}
     }
@@ -137,99 +145,6 @@ async fn handle_peer_session(
     }
 }
 
-async fn upload_to_client(
-    config: MockPeerConfig,
-    client_addr: SocketAddr,
-    token: u32,
-    virtual_path: &str,
-    size: u64,
-) {
-    let Some(source) = config.file_sources.get(virtual_path).cloned() else {
-        return;
-    };
-    let Ok(mut stream) = TcpStream::connect(client_addr).await else {
-        return;
-    };
-    let init = PeerInitMessage::PeerInit {
-        username: config.username.clone(),
-        connection_type: ConnectionType::File,
-        token: 0,
-    };
-    if write_peer_init(&mut stream, &init).await.is_err() {
-        return;
-    }
-    if stream
-        .write_all(&FileTransferInit { token }.encode())
-        .await
-        .is_err()
-    {
-        return;
-    }
-    let mut offset_bytes = [0u8; 8];
-    if timeout(Duration::from_secs(5), stream.read_exact(&mut offset_bytes))
-        .await
-        .is_err()
-    {
-        return;
-    }
-    let Ok(offset) = FileOffset::decode(&offset_bytes) else {
-        return;
-    };
-    let Ok(mut file) = tokio::fs::File::open(&source).await else {
-        return;
-    };
-    if offset.offset > 0 {
-        use tokio::io::AsyncSeekExt;
-        if file
-            .seek(std::io::SeekFrom::Start(offset.offset))
-            .await
-            .is_err()
-        {
-            return;
-        }
-    }
-    let interrupt = config
-        .interrupt_after
-        .filter(|_| !config.interrupt_used.swap(true, Ordering::SeqCst));
-    let mut remaining = size.saturating_sub(offset.offset);
-    let mut sent: u64 = 0;
-    let mut buffer = vec![0u8; 16 * 1024];
-    while remaining > 0 {
-        let want = usize::try_from(remaining.min(buffer.len() as u64)).unwrap_or(buffer.len());
-        let Ok(read) = file.read(&mut buffer[..want]).await else {
-            break;
-        };
-        if read == 0 {
-            break;
-        }
-        let mut chunk = &buffer[..read];
-        if let Some(limit) = interrupt {
-            let allowed = limit.saturating_sub(sent);
-            if allowed == 0 {
-                let _ = stream.shutdown().await;
-                return;
-            }
-            if (read as u64) > allowed {
-                chunk = &buffer[..usize::try_from(allowed).unwrap_or(0)];
-            }
-        }
-        if stream.write_all(chunk).await.is_err() {
-            return;
-        }
-        sent += chunk.len() as u64;
-        remaining -= chunk.len() as u64;
-        if let Some(limit) = interrupt
-            && sent >= limit
-        {
-            let _ = stream.flush().await;
-            let _ = stream.shutdown().await;
-            return;
-        }
-    }
-    let _ = stream.flush().await;
-    let _ = stream.shutdown().await;
-}
-
 pub(crate) fn build_search_response(
     config: &MockPeerConfig,
     token: u32,
@@ -255,12 +170,17 @@ pub(crate) fn build_search_response(
     let mut files = Vec::new();
     for folder in &config.shares {
         for file in &folder.files {
-            let haystack = format!("{}\\{}", folder.path, file.path).to_lowercase();
+            let Some(path) = full_virtual_path(&folder.path, &file.path) else {
+                continue;
+            };
+            let haystack = path.to_lowercase();
             if excluded.iter().any(|term| haystack.contains(term)) {
                 continue;
             }
             if included.iter().all(|term| haystack.contains(term)) {
-                files.push(file.clone());
+                let mut matched = file.clone();
+                matched.path = path;
+                files.push(matched);
             }
         }
     }
@@ -280,29 +200,27 @@ pub(crate) fn build_search_response(
 }
 
 fn find_file<'a>(config: &'a MockPeerConfig, path: &str) -> Option<&'a SharedFile> {
-    config
-        .shares
-        .iter()
-        .flat_map(|folder| folder.files.iter())
-        .find(|file| file.path == path)
+    find_shared_file(&config.shares, path).map(|(file, _)| file)
 }
 
 fn responses_for(config: &MockPeerConfig, message: &PeerMessage) -> Vec<PeerMessage> {
     match message {
         PeerMessage::GetShareFileList => vec![PeerMessage::SharedFileListResponse(
             SharedFileListResponse {
-                public_folders: config.shares.clone(),
+                public_folders: normalize_folders(&config.shares),
                 private_folders: Vec::new(),
                 unknown: 0,
             },
         )],
         PeerMessage::FolderContentsRequest { token, folder } => {
-            let folders: Vec<ShareFolder> = config
-                .shares
-                .iter()
-                .filter(|share| share.path == *folder)
-                .cloned()
-                .collect();
+            let folders: Vec<ShareFolder> = normalize_virtual_path(folder)
+                .map(|requested| {
+                    normalize_folders(&config.shares)
+                        .into_iter()
+                        .filter(|share| share.path == requested)
+                        .collect()
+                })
+                .unwrap_or_default();
             vec![PeerMessage::FolderContentsResponse(
                 FolderContentsResponse {
                     token: *token,

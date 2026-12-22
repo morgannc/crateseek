@@ -261,3 +261,36 @@ fn duration_tolerance_filters_candidates() {
         "outside"
     );
 }
+
+#[test]
+fn normalizers_strip_audio_extensions() {
+    assert_eq!(normalize_text("Song.mp3"), "song");
+    assert_eq!(normalize_artist("Artist.FLAC"), "artist");
+    assert_eq!(normalize_title("Track.WaV"), "track");
+    assert_eq!(
+        normalize_title("Title (Original Mix).MP3"),
+        "title original mix"
+    );
+    assert_eq!(
+        normalize_title("Title (Club Remix).ogg"),
+        "title club remix"
+    );
+    assert_eq!(normalize_title("Caf\u{e9}.flac"), "cafe");
+    assert_eq!(normalize_title("Don't Stop.m4a"), "dont stop");
+    assert_eq!(normalize_title("01. Artist - Title.opus"), "artist title");
+    for ext in [
+        "mp3", "flac", "wav", "ogg", "m4a", "aac", "opus", "wma", "aiff", "aif", "ape", "wv", "mp4",
+    ] {
+        assert_eq!(normalize_title(&format!("Song.{ext}")), "song", "ext {ext}");
+        assert_eq!(
+            normalize_title(&format!("Song.{}", ext.to_ascii_uppercase())),
+            "song",
+            "upper ext {ext}"
+        );
+    }
+    assert_eq!(normalize_title("Mr. Brightside"), "mr brightside");
+    assert_eq!(
+        normalize_title("Track (Extended Remix)"),
+        "track extended remix"
+    );
+}

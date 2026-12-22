@@ -2,7 +2,7 @@ use crate::MockError;
 use crate::peer_session::{
     PendingIndirect, build_search_response, handle_incoming_connection, send_direct_response,
 };
-use crateseek_protocol::{PeerMessage, ShareFolder};
+use crateseek_protocol::{DistributedMessage, PeerMessage, ShareFolder};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -30,6 +30,7 @@ pub struct MockPeerConfig {
     pub auto_transfer: bool,
     pub file_sources: HashMap<String, PathBuf>,
     pub interrupt_after: Option<u64>,
+    pub distributed_messages: Vec<DistributedMessage>,
     pub(crate) interrupt_used: Arc<AtomicBool>,
 }
 
@@ -46,6 +47,7 @@ impl MockPeerConfig {
             auto_transfer: false,
             file_sources: HashMap::new(),
             interrupt_after: None,
+            distributed_messages: Vec::new(),
             interrupt_used: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -99,6 +101,11 @@ impl MockPeerConfig {
         self.interrupt_after = Some(bytes);
         self
     }
+
+    pub fn with_distributed_messages(mut self, messages: Vec<DistributedMessage>) -> Self {
+        self.distributed_messages = messages;
+        self
+    }
 }
 
 pub enum FanoutCommand {
@@ -123,6 +130,7 @@ pub struct MockPeer {
     mode: PeerMode,
     fanout_tx: mpsc::Sender<FanoutCommand>,
     received: Arc<Mutex<Vec<PeerMessage>>>,
+    received_distributed: Arc<Mutex<Vec<DistributedMessage>>>,
 }
 
 impl MockPeer {
@@ -134,8 +142,17 @@ impl MockPeer {
         let mode = config.mode;
         let received = Arc::new(Mutex::new(Vec::new()));
         let received_actor = received.clone();
+        let received_distributed = Arc::new(Mutex::new(Vec::new()));
+        let received_distributed_actor = received_distributed.clone();
         tokio::spawn(async move {
-            run_peer_actor(listener, config, fanout_rx, received_actor).await;
+            run_peer_actor(
+                listener,
+                config,
+                fanout_rx,
+                received_actor,
+                received_distributed_actor,
+            )
+            .await;
         });
         Ok(Self {
             username,
@@ -143,6 +160,7 @@ impl MockPeer {
             mode,
             fanout_tx,
             received,
+            received_distributed,
         })
     }
 
@@ -168,6 +186,13 @@ impl MockPeer {
             Err(poisoned) => poisoned.into_inner().clone(),
         }
     }
+
+    pub fn received_distributed_messages(&self) -> Vec<DistributedMessage> {
+        match self.received_distributed.lock() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
 }
 
 async fn run_peer_actor(
@@ -175,6 +200,7 @@ async fn run_peer_actor(
     config: MockPeerConfig,
     mut fanout_rx: mpsc::Receiver<FanoutCommand>,
     received: Arc<Mutex<Vec<PeerMessage>>>,
+    received_distributed: Arc<Mutex<Vec<DistributedMessage>>>,
 ) {
     let pending: Arc<Mutex<HashMap<u32, PendingIndirect>>> = Arc::new(Mutex::new(HashMap::new()));
     loop {
@@ -188,8 +214,16 @@ async fn run_peer_actor(
                 let config = config.clone();
                 let pending = pending.clone();
                 let received = received.clone();
+                let received_distributed = received_distributed.clone();
                 tokio::spawn(async move {
-                    handle_incoming_connection(stream, config, pending, received).await;
+                    handle_incoming_connection(
+                        stream,
+                        config,
+                        pending,
+                        received,
+                        received_distributed,
+                    )
+                    .await;
                 });
             }
         }

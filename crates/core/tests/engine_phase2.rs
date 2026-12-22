@@ -102,7 +102,7 @@ async fn search_download_interrupt_resume_checksum() {
                 }],
             }])
             .with_auto_transfer()
-            .with_file_source("track.mp3", &source_path)
+            .with_file_source("Music\\track.mp3", &source_path)
             .with_interrupt_after(200_000),
     )
     .await
@@ -133,7 +133,7 @@ async fn search_download_interrupt_resume_checksum() {
     assert_eq!(delta.added.len(), 1);
     let result = &delta.added[0];
     assert_eq!(result.username, "bob");
-    assert_eq!(result.path, "track.mp3");
+    assert_eq!(result.path, "Music\\track.mp3");
 
     let queued = engine
         .enqueue_download(&result.username, &result.path, result.size)

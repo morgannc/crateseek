@@ -34,3 +34,6 @@
 - Phase 3: Cover images are resolved by provider+release id, fetched in Rust with magic-byte MIME validation (JPEG/PNG/WEBP), cached for 30 days, and delivered to the webview as data URLs; the UI never loads remote image URLs.
 - Phase 3: `open_external` accepts only https URLs without credentials/whitespace up to 2048 chars and opens them detached through the Rust `open` crate.
 - Phase 3: SearchView resolves genres lazily with a bounded queue (visible rows prioritized, concurrency 3), caches by path, and treats unresolved/failed rows as Unknown so providers-down stays usable.
+- Phase 1 fix: Default Soulseek server port is 2242 (`server.slsknet.org:2242`); mock share search responses carry full virtual paths.
+- Phase 2 fix: Upload speed limit KB/s means 1024 bytes per second; background share scan runs at startup and every 5 minutes when share folders exist.
+- Phase 3 fix: Deezer/MusicBrainz `new_releases` use the 6 h news cache TTL; normalizers strip known audio extensions; News empty state always offers Retry.

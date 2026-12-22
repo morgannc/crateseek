@@ -263,3 +263,64 @@ async fn search_filters_cap_history_and_ten_thousand_results() {
     assert!(delta.truncated);
     assert_eq!(history.tab(big_tab.id).unwrap().results.len(), 5000);
 }
+
+fn riff_chunk(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(tag);
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(data);
+    if data.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+fn write_tagged_wav(path: &std::path::Path, samples: u32) {
+    let data_len = samples * 2;
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&8000u32.to_le_bytes());
+    fmt.extend_from_slice(&16000u32.to_le_bytes());
+    fmt.extend_from_slice(&2u16.to_le_bytes());
+    fmt.extend_from_slice(&16u16.to_le_bytes());
+    let fmt_chunk = riff_chunk(b"fmt ", &fmt);
+    let mut info = b"INFO".to_vec();
+    info.extend(riff_chunk(b"INAM", b"Tone Title"));
+    info.extend(riff_chunk(b"IART", b"Tone Artist"));
+    info.extend(riff_chunk(b"IPRD", b"Tone Album"));
+    let list_chunk = riff_chunk(b"LIST", &info);
+    let data_chunk = riff_chunk(b"data", &vec![0u8; data_len as usize]);
+    let mut file = std::fs::File::create(path).expect("wav");
+    file.write_all(b"RIFF").unwrap();
+    let size = 4 + fmt_chunk.len() + list_chunk.len() + data_chunk.len();
+    file.write_all(&(size as u32).to_le_bytes()).unwrap();
+    file.write_all(b"WAVE").unwrap();
+    file.write_all(&fmt_chunk).unwrap();
+    file.write_all(&list_chunk).unwrap();
+    file.write_all(&data_chunk).unwrap();
+}
+
+#[tokio::test]
+async fn scan_indexes_tags_duration_and_bitrate() {
+    let db = Database::in_memory().await.expect("db");
+    let temp = tempfile::tempdir().expect("temp");
+    let root = temp.path().join("share");
+    std::fs::create_dir_all(root.join("Album")).unwrap();
+    write_tagged_wav(&root.join("Album/tagged.wav"), 8000);
+
+    let report = scan_shares(&db, std::slice::from_ref(&root))
+        .await
+        .expect("scan");
+    assert_eq!(report.added, 1);
+    let rows = db.list_shared_files().await.expect("rows");
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row.path, "share\\Album\\tagged.wav");
+    assert_eq!(row.format.as_deref(), Some("wav"));
+    assert_eq!(row.duration, Some(1));
+    assert!(row.bitrate.is_some_and(|bitrate| bitrate > 0));
+    assert_eq!(row.title.as_deref(), Some("Tone Title"));
+    assert_eq!(row.artist.as_deref(), Some("Tone Artist"));
+    assert_eq!(row.album.as_deref(), Some("Tone Album"));
+}

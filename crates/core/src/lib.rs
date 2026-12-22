@@ -15,7 +15,7 @@ mod transfer_io;
 mod transfers;
 
 pub use db::{Database, SearchRow, SharedFileRow};
-pub use engine::{DEFAULT_SERVER_ADDR, Engine, EngineEvent, resolve_server_addr};
+pub use engine::{DEFAULT_SERVER_ADDR, Engine, EngineEvent, resolve_addr_str, resolve_server_addr};
 pub use error::CoreError;
 pub use search::{SearchDelta, SearchFilters, SearchManager, SearchResultItem, SearchTab};
 pub use session::{ClientConfig, Session, SessionEvent};

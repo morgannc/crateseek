@@ -2,6 +2,10 @@ use super::*;
 use crateseek_protocol::{PeerMessage, TransferDirection as ProtoDirection};
 
 impl Engine {
+    pub fn listen_port(&self) -> Option<u16> {
+        self.session.as_ref().map(Session::listen_port)
+    }
+
     pub(super) async fn transfers_event(&self) -> Result<Option<EngineEvent>, CoreError> {
         Ok(Some(EngineEvent::Transfers(self.transfers.list().await?)))
     }

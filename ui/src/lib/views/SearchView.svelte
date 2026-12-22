@@ -63,7 +63,7 @@
   let activeTab = $derived(searches.find((tab) => tab.id === active_id) ?? searches[0] ?? null);
   let genreChoices = $derived(genreOptions(genres, t('genreUnknown')));
 
-  const columns: TableColumn[] = [
+  let columns = $derived<TableColumn[]>([
     { label: t('colUser'), sortable: true, width: '10rem' },
     { label: t('colFile'), sortable: true, width: 'minmax(16rem, 2.4fr)' },
     { label: t('colGenre'), sortable: true, width: '8rem' },
@@ -72,7 +72,7 @@
     { label: t('colFormat'), sortable: true, width: '5.5rem' },
     { label: t('colDuration'), sortable: true, align: 'right', width: '6rem' },
     { label: t('colSlot'), sortable: true, width: '6rem' },
-  ];
+  ]);
 
   let rows = $derived.by((): TableRow[] => {
     const tab = activeTab;
@@ -120,7 +120,7 @@
     enqueueRows(rows, INITIAL_BATCH);
   });
 
-  const actions: TableAction[] = [
+  let actions = $derived<TableAction[]>([
     {
       label: t('download'),
       action: (row) => {
@@ -135,7 +135,7 @@
         if (item) void on_browse(item.username);
       },
     },
-  ];
+  ]);
 
   function parseOptionalNumber(value: string): number | null {
     const trimmed = value.trim();

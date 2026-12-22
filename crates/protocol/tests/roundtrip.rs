@@ -1,219 +1,12 @@
+mod support;
 use crateseek_protocol::*;
+use flate2::Compression;
+use flate2::write::ZlibEncoder;
 use proptest::prelude::*;
+use std::io::Write;
 use std::net::Ipv4Addr;
+use support::*;
 use tokio::io::AsyncWriteExt;
-
-fn shared_file(path: &str) -> SharedFile {
-    SharedFile {
-        path: path.to_owned(),
-        size: 1234,
-        extension: String::new(),
-        attributes: vec![
-            FileAttribute {
-                code: 0,
-                value: 320,
-            },
-            FileAttribute {
-                code: 1,
-                value: 180,
-            },
-        ],
-    }
-}
-
-fn folder() -> ShareFolder {
-    ShareFolder {
-        path: "Music\\Album".to_owned(),
-        files: vec![shared_file("track.mp3")],
-    }
-}
-
-fn server_requests() -> Vec<ServerRequest> {
-    vec![
-        ServerRequest::Login(LoginRequest::new("alice", "secret")),
-        ServerRequest::SetWaitPort(2234),
-        ServerRequest::GetPeerAddress("bob".to_owned()),
-        ServerRequest::ConnectToPeer {
-            token: 7,
-            username: "bob".to_owned(),
-            connection_type: ConnectionType::Peer,
-        },
-        ServerRequest::FileSearch {
-            token: 9,
-            query: "artist - track".to_owned(),
-        },
-        ServerRequest::UserSearch {
-            username: "bob".to_owned(),
-            token: 11,
-            query: "flac".to_owned(),
-        },
-        ServerRequest::HaveNoParent(true),
-        ServerRequest::AcceptChildren(false),
-        ServerRequest::BranchLevel(3),
-        ServerRequest::BranchRoot("root".to_owned()),
-    ]
-}
-
-fn server_responses() -> Vec<ServerResponse> {
-    vec![
-        ServerResponse::Login(LoginResponse::Accepted {
-            motd: "welcome".to_owned(),
-            ip: Ipv4Addr::new(127, 0, 0, 1),
-            checksum: login_checksum("alice", "secret"),
-            supporter: true,
-        }),
-        ServerResponse::Login(LoginResponse::Rejected {
-            reason: "INVALIDPASS".to_owned(),
-            detail: None,
-        }),
-        ServerResponse::Login(LoginResponse::Rejected {
-            reason: "INVALIDUSERNAME".to_owned(),
-            detail: Some("Nick too long.".to_owned()),
-        }),
-        ServerResponse::PeerAddress(PeerAddress {
-            username: "bob".to_owned(),
-            ip: Ipv4Addr::new(10, 1, 2, 3),
-            port: 2234,
-            obfuscation_type: 1,
-            obfuscated_port: 2235,
-        }),
-        ServerResponse::ConnectToPeer(ConnectToPeerResponse {
-            username: "bob".to_owned(),
-            connection_type: ConnectionType::Peer,
-            ip: Ipv4Addr::new(10, 1, 2, 3),
-            port: 2234,
-            token: 42,
-            privileged: true,
-            obfuscation_type: 0,
-            obfuscated_port: 0,
-        }),
-        ServerResponse::SearchRequest {
-            username: "carol".to_owned(),
-            token: 5,
-            query: "jazz".to_owned(),
-        },
-        ServerResponse::Relogged,
-        ServerResponse::EmbeddedMessage {
-            distrib_code: 3,
-            distrib_payload: vec![49, 0, 0, 0, 5, 0, 0, 0, b'a', b'b', b'c', b'd', b'e'],
-        },
-        ServerResponse::PossibleParents(vec![ParentCandidate {
-            username: "parent".to_owned(),
-            ip: Ipv4Addr::new(192, 168, 1, 2),
-            port: 2234,
-        }]),
-        ServerResponse::CantConnectToPeer {
-            token: 3,
-            username: "bob".to_owned(),
-        },
-        ServerResponse::CheckPrivileges { seconds: 3600 },
-    ]
-}
-
-fn peer_messages() -> Vec<PeerMessage> {
-    let file = shared_file("Music\\Album\\track.mp3");
-    vec![
-        PeerMessage::GetShareFileList,
-        PeerMessage::SharedFileListResponse(SharedFileListResponse {
-            public_folders: vec![folder()],
-            private_folders: vec![ShareFolder {
-                path: "Private".to_owned(),
-                files: vec![shared_file("secret.mp3")],
-            }],
-            unknown: 0,
-        }),
-        PeerMessage::FileSearchResponse(FileSearchResponse {
-            username: "bob".to_owned(),
-            token: 5,
-            public_files: vec![file.clone()],
-            slot_available: true,
-            upload_speed: 5000,
-            queued_uploads: 2,
-            unknown: 0,
-            private_files: vec![file],
-        }),
-        PeerMessage::UserInfoRequest,
-        PeerMessage::UserInfoResponse(UserInfoResponse {
-            description: "hello".to_owned(),
-            picture: Some(vec![1, 2, 3]),
-            upload_slots: 3,
-            queued_uploads: 1,
-            slot_available: false,
-            upload_permission: Some(1),
-        }),
-        PeerMessage::FolderContentsRequest {
-            token: 8,
-            folder: "Music\\Album".to_owned(),
-        },
-        PeerMessage::FolderContentsResponse(FolderContentsResponse {
-            token: 8,
-            folder_path: "Music\\Album".to_owned(),
-            folders: vec![folder()],
-        }),
-        PeerMessage::TransferRequest {
-            direction: TransferDirection::Upload,
-            token: 12,
-            path: "Music\\Album\\track.mp3".to_owned(),
-            file_size: Some(1234),
-        },
-        PeerMessage::TransferRequest {
-            direction: TransferDirection::Download,
-            token: 12,
-            path: "Music\\Album\\track.mp3".to_owned(),
-            file_size: None,
-        },
-        PeerMessage::TransferResponse {
-            token: 12,
-            allowed: true,
-            reason: None,
-            file_size: Some(1234),
-        },
-        PeerMessage::TransferResponse {
-            token: 12,
-            allowed: true,
-            reason: None,
-            file_size: None,
-        },
-        PeerMessage::TransferResponse {
-            token: 12,
-            allowed: false,
-            reason: Some("Queued".to_owned()),
-            file_size: None,
-        },
-        PeerMessage::QueueUpload {
-            path: "Music\\Album\\track.mp3".to_owned(),
-        },
-        PeerMessage::PlaceInQueueResponse {
-            path: "Music\\Album\\track.mp3".to_owned(),
-            place: 4,
-        },
-        PeerMessage::UploadFailed {
-            path: "Music\\Album\\track.mp3".to_owned(),
-        },
-        PeerMessage::UploadDenied {
-            path: "Music\\Album\\track.mp3".to_owned(),
-            reason: "File not shared.".to_owned(),
-        },
-        PeerMessage::PlaceInQueueRequest {
-            path: "Music\\Album\\track.mp3".to_owned(),
-        },
-        PeerMessage::UploadQueueNotification,
-    ]
-}
-
-fn distributed_messages() -> Vec<DistributedMessage> {
-    vec![
-        DistributedMessage::Ping,
-        DistributedMessage::Search(DistributedSearch::new("carol", 9, "rock")),
-        DistributedMessage::BranchLevel(2),
-        DistributedMessage::BranchRoot("root".to_owned()),
-        DistributedMessage::ChildDepth(1),
-        DistributedMessage::EmbeddedMessage {
-            distrib_code: 3,
-            distrib_payload: vec![1, 2, 3],
-        },
-    ]
-}
 
 #[test]
 fn roundtrip_server_requests() {
@@ -244,25 +37,7 @@ fn roundtrip_peer_messages() {
 
 #[test]
 fn roundtrip_peer_init_messages() {
-    let messages = [
-        PeerInitMessage::PierceFireWall { token: 99 },
-        PeerInitMessage::PeerInit {
-            username: "alice".to_owned(),
-            connection_type: ConnectionType::Peer,
-            token: 0,
-        },
-        PeerInitMessage::PeerInit {
-            username: "bob".to_owned(),
-            connection_type: ConnectionType::Distributed,
-            token: 0,
-        },
-        PeerInitMessage::PeerInit {
-            username: "carol".to_owned(),
-            connection_type: ConnectionType::File,
-            token: 0,
-        },
-    ];
-    for msg in messages {
+    for msg in peer_init_messages() {
         let encoded = msg.encode().expect("encode");
         let decoded = PeerInitMessage::decode(&encoded).expect("decode");
         assert_eq!(decoded, msg);
@@ -332,6 +107,7 @@ fn malformed_fields_are_rejected() {
         Err(ProtocolError::FieldTooLarge { .. })
     ));
     assert!(PeerMessage::decode(&[9, 0, 0, 0, 0, 1, 2, 3]).is_err());
+    assert!(PeerMessage::decode(&[9, 0, 0, 0, 0xFF, 0xFF, 0, 0]).is_err());
     assert!(matches!(
         DistributedMessage::decode(&[3, 0, 0, 0, 0, 0, 0, 0]),
         Err(ProtocolError::InvalidDistributedIdentifier(0))
@@ -360,6 +136,19 @@ async fn framing_rejects_oversized_and_handles_eof() {
 }
 
 #[tokio::test]
+async fn framing_rejects_oversized_write() {
+    let body = vec![0u8; MAX_FRAME_SIZE + 1];
+    let mut out = Vec::new();
+    let err = write_raw_frame(&mut out, &body).await.unwrap_err();
+    assert!(matches!(
+        err,
+        ProtocolError::FrameTooLarge { actual, max }
+            if actual == MAX_FRAME_SIZE + 1 && max == MAX_FRAME_SIZE
+    ));
+    assert!(out.is_empty());
+}
+
+#[tokio::test]
 async fn framing_roundtrip_stream() {
     let (mut client, mut server) = tokio::io::duplex(4096);
     let msg = ServerRequest::FileSearch {
@@ -376,7 +165,29 @@ async fn framing_roundtrip_stream() {
     assert_eq!(received, Some(msg));
 }
 
+fn push_string(buf: &mut Vec<u8>, value: &str) {
+    buf.extend_from_slice(&(value.len() as u32).to_le_bytes());
+    buf.extend_from_slice(value.as_bytes());
+}
+
+fn compressed_bomb(code: u32) -> Vec<u8> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+    let chunk = vec![0u8; 1024 * 1024];
+    let mut remaining = MAX_DECOMPRESSED_SIZE + 1;
+    while remaining > 0 {
+        let len = remaining.min(chunk.len());
+        encoder.write_all(&chunk[..len]).expect("compress");
+        remaining -= len;
+    }
+    let compressed = encoder.finish().expect("finish");
+    let mut body = code.to_le_bytes().to_vec();
+    body.extend_from_slice(&compressed);
+    body
+}
+
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
     #[test]
     fn random_bytes_never_panic(data in proptest::collection::vec(any::<u8>(), 0..512)) {
         let _ = ServerRequest::decode(&data);
@@ -386,6 +197,14 @@ proptest! {
         let _ = DistributedMessage::decode(&data);
         let _ = FileTransferInit::decode(&data);
         let _ = FileOffset::decode(&data);
+    }
+
+    #[test]
+    fn truncated_representative_messages_are_rejected(cut in any::<usize>()) {
+        for (name, encoded, rejects) in truncation_cases() {
+            let len = cut % encoded.len();
+            prop_assert!(rejects(&encoded[..len]), "{} accepted prefix {}", name, len);
+        }
     }
 
     #[test]
@@ -416,6 +235,51 @@ proptest! {
     }
 
     #[test]
+    fn malformed_dynamic_fields_are_rejected(
+        direction in 2u32..=u32::MAX,
+        identifier in any::<u32>(),
+        user in "[a-z]{0,12}",
+        pass in "[a-z]{0,12}",
+        checksum in "[a-z]{1,8}",
+        connection_type in "[A-Za-z0-9]{0,8}",
+        bool_value in 2u8..=255,
+    ) {
+        let mut body = 40u32.to_le_bytes().to_vec();
+        body.extend_from_slice(&direction.to_le_bytes());
+        let result = PeerMessage::decode(&body);
+        prop_assert!(matches!(result, Err(ProtocolError::InvalidTransferDirection(_))));
+
+        prop_assume!(identifier != 49);
+        let mut body = vec![3];
+        body.extend_from_slice(&identifier.to_le_bytes());
+        let result = DistributedMessage::decode(&body);
+        prop_assert!(matches!(result, Err(ProtocolError::InvalidDistributedIdentifier(_))));
+
+        let mut body = vec![1, 0, 0, 0];
+        push_string(&mut body, &user);
+        push_string(&mut body, &pass);
+        body.extend_from_slice(&177u32.to_le_bytes());
+        push_string(&mut body, &checksum);
+        body.extend_from_slice(&0u32.to_le_bytes());
+        let result = ServerRequest::decode(&body);
+        prop_assert!(matches!(result, Err(ProtocolError::InvalidChecksum)));
+
+        prop_assume!(!matches!(connection_type.as_str(), "P" | "F" | "D"));
+        let mut body = vec![1];
+        push_string(&mut body, "alice");
+        push_string(&mut body, &connection_type);
+        body.extend_from_slice(&0u32.to_le_bytes());
+        let result = PeerInitMessage::decode(&body);
+        prop_assert!(matches!(result, Err(ProtocolError::InvalidConnectionType(_))));
+
+        let mut body = 16u32.to_le_bytes().to_vec();
+        push_string(&mut body, "");
+        body.push(bool_value);
+        let result = PeerMessage::decode(&body);
+        prop_assert!(matches!(result, Err(ProtocolError::InvalidBool(_))));
+    }
+
+    #[test]
     fn oversized_frame_lengths_are_rejected(len in (MAX_FRAME_SIZE as u32 + 1)..=u32::MAX) {
         let data = len.to_le_bytes();
         let mut slice: &[u8] = &data;
@@ -428,11 +292,50 @@ proptest! {
     }
 
     #[test]
-    fn oversized_length_fields_are_rejected(len in (MAX_STRING_SIZE as u32 + 1)..=u32::MAX) {
-        let mut body = vec![3, 0, 0, 0];
+    fn oversized_string_fields_are_rejected(
+        len in (MAX_STRING_SIZE as u32 + 1)..=u32::MAX,
+        target in 0usize..5,
+    ) {
+        let result = match target {
+            0 => {
+                let mut body = vec![3, 0, 0, 0];
+                body.extend_from_slice(&len.to_le_bytes());
+                ServerRequest::decode(&body).map(|_| ())
+            }
+            1 => {
+                let mut body = 43u32.to_le_bytes().to_vec();
+                body.extend_from_slice(&len.to_le_bytes());
+                PeerMessage::decode(&body).map(|_| ())
+            }
+            2 => {
+                let mut body = vec![3, 0, 0, 0];
+                body.extend_from_slice(&len.to_le_bytes());
+                ServerResponse::decode(&body).map(|_| ())
+            }
+            3 => {
+                let mut body = vec![5];
+                body.extend_from_slice(&len.to_le_bytes());
+                DistributedMessage::decode(&body).map(|_| ())
+            }
+            _ => {
+                let mut body = vec![1];
+                body.extend_from_slice(&len.to_le_bytes());
+                PeerInitMessage::decode(&body).map(|_| ())
+            }
+        };
+        let too_large = matches!(result, Err(ProtocolError::FieldTooLarge { .. }));
+        prop_assert!(too_large);
+    }
+
+    #[test]
+    fn oversized_byte_fields_are_rejected(len in (MAX_BYTES_SIZE as u32 + 1)..=u32::MAX) {
+        let mut body = 16u32.to_le_bytes().to_vec();
+        push_string(&mut body, "");
+        body.push(1);
         body.extend_from_slice(&len.to_le_bytes());
-        let result = ServerRequest::decode(&body);
-        prop_assert!(result.is_err());
+        let result = PeerMessage::decode(&body);
+        let too_large = matches!(result, Err(ProtocolError::FieldTooLarge { .. }));
+        prop_assert!(too_large);
     }
 
     #[test]
@@ -441,5 +344,22 @@ proptest! {
         body.extend_from_slice(&count.to_le_bytes());
         let result = ServerResponse::decode(&body);
         prop_assert!(result.is_err());
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(3))]
+
+    #[test]
+    fn compressed_payloads_over_cap_are_rejected(
+        code in prop_oneof![Just(5u32), Just(9u32), Just(37u32)],
+    ) {
+        let body = compressed_bomb(code);
+        let result = PeerMessage::decode(&body);
+        let too_large = matches!(
+            result,
+            Err(ProtocolError::DecompressedTooLarge { max }) if max == MAX_DECOMPRESSED_SIZE
+        );
+        prop_assert!(too_large);
     }
 }

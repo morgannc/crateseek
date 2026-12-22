@@ -1,3 +1,4 @@
+use crate::extensions::strip_audio_extension;
 use crate::model::{MatchResult, TrackCandidate, TrackQuery};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -259,6 +260,7 @@ fn strip_feat_clauses(input: &str) -> String {
 }
 
 pub fn normalize_text(input: &str) -> String {
+    let input = strip_audio_extension(input);
     let folded: String = input
         .nfkd()
         .filter(|c| !is_combining_mark(*c))
@@ -288,7 +290,6 @@ pub fn normalize_text(input: &str) -> String {
     }
     tokens.join(" ")
 }
-
 pub fn normalize_artist(input: &str) -> String {
     normalize_text(input)
 }

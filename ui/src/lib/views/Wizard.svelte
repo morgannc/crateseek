@@ -33,11 +33,11 @@
     localError = null;
     const folders = lines(shareFolders);
     if (!username.trim() || !password) {
-      localError = t('wizardAccountHint');
+      localError = t('wizardAccountRequired');
       return;
     }
     if (!downloadDir.trim()) {
-      localError = t('wizardDownload');
+      localError = t('wizardDownloadRequired');
       return;
     }
     if (folders.length === 0) {
@@ -46,7 +46,7 @@
     }
     const port = Number(listenPort);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      localError = 'Listen port must be between 1 and 65535.';
+      localError = t('listenPortInvalid');
       return;
     }
     await on_finish({
@@ -68,7 +68,7 @@
 <main class="wizard-shell">
   <div class="wizard-card">
     <header>
-      <p class="eyebrow">CRATESEEK // FIRST RUN</p>
+      <p class="eyebrow">{t('wizardEyebrow')}</p>
       <h1>{t('wizardTitle')}</h1>
       <p class="intro">{t('wizardIntro')}</p>
     </header>

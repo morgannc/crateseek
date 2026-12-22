@@ -4,8 +4,8 @@ use crateseek_protocol::FileOffset;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const BUFFER_SIZE: usize = 16 * 1024;
@@ -96,8 +96,51 @@ pub async fn receive_download(
     Ok(DownloadOutcome::Completed { offset })
 }
 
+fn upload_target_elapsed(total_sent: u64, start_offset: u64, limit_kbps: u32) -> Duration {
+    let bytes = total_sent.saturating_sub(start_offset);
+    let bytes_per_sec = f64::from(limit_kbps) * 1024.0;
+    Duration::from_secs_f64(bytes as f64 / bytes_per_sec)
+}
+
+async fn throttle_upload(
+    total_sent: u64,
+    start_offset: u64,
+    speed_limit_kbps: Option<u32>,
+    start: tokio::time::Instant,
+) {
+    let Some(limit_kbps) = speed_limit_kbps.filter(|limit| *limit > 0) else {
+        return;
+    };
+    let target_secs = upload_target_elapsed(total_sent, start_offset, limit_kbps).as_secs_f64();
+    let elapsed = start.elapsed().as_secs_f64();
+    if target_secs > elapsed {
+        tokio::time::sleep(Duration::from_secs_f64(target_secs - elapsed)).await;
+    }
+}
+
 pub async fn send_upload(
-    mut stream: TcpStream,
+    stream: TcpStream,
+    local_path: &str,
+    size: u64,
+    speed_limit_kbps: Option<u32>,
+    cancel: Arc<AtomicBool>,
+    manager: &TransferManager,
+    transfer_id: i64,
+) -> Result<UploadOutcome, CoreError> {
+    send_upload_stream(
+        stream,
+        local_path,
+        size,
+        speed_limit_kbps,
+        cancel,
+        manager,
+        transfer_id,
+    )
+    .await
+}
+
+async fn send_upload_stream<S: AsyncRead + AsyncWrite + Unpin>(
+    mut stream: S,
     local_path: &str,
     size: u64,
     speed_limit_kbps: Option<u32>,
@@ -120,7 +163,7 @@ pub async fn send_upload(
             .await?;
     }
     let mut sent = offset.min(size);
-    let start = Instant::now();
+    let start = tokio::time::Instant::now();
     let mut buffer = vec![0u8; BUFFER_SIZE];
     while sent < size {
         if cancel.load(Ordering::Relaxed) {
@@ -135,17 +178,7 @@ pub async fn send_upload(
         }
         stream.write_all(&buffer[..read]).await?;
         sent += read as u64;
-        if let Some(limit_kbps) = speed_limit_kbps
-            && limit_kbps > 0
-        {
-            let target_secs =
-                (sent.saturating_sub(offset) as f64 * 8.0) / (f64::from(limit_kbps) * 1000.0);
-            let elapsed = start.elapsed().as_secs_f64();
-            if target_secs > elapsed {
-                let wait = Duration::from_secs_f64(target_secs - elapsed);
-                tokio::time::sleep(wait).await;
-            }
-        }
+        throttle_upload(sent, offset, speed_limit_kbps, start).await;
         if sent % PERSIST_EVERY < read as u64 {
             manager.update_offset(transfer_id, sent).await?;
         }
@@ -154,4 +187,42 @@ pub async fn send_upload(
     let _ = stream.shutdown().await;
     manager.update_offset(transfer_id, sent).await?;
     Ok(UploadOutcome::Completed { bytes_sent: sent })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn upload_throttle_sleep_matches_configured_rate_per_chunk() {
+        let limit = 1024;
+        let chunk = 16 * 1024;
+        let start = tokio::time::Instant::now();
+        let mut sent = 0;
+        for _ in 0..4 {
+            sent += chunk;
+            throttle_upload(sent, 0, Some(limit), start).await;
+        }
+        let expected = Duration::from_secs_f64((4 * chunk) as f64 / (f64::from(limit) * 1024.0));
+        assert_eq!(expected, Duration::from_micros(62_500));
+        assert_eq!(
+            upload_target_elapsed(chunk, 0, limit),
+            Duration::from_micros(15_625)
+        );
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed >= expected && elapsed < expected + Duration::from_millis(1),
+            "elapsed {elapsed:?} expected {expected:?}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn upload_speed_limit_zero_or_none_is_unlimited() {
+        let start = tokio::time::Instant::now();
+        for limit in [None, Some(0)] {
+            throttle_upload(16 * 1024, 0, limit, start).await;
+            throttle_upload(64 * 1024, 0, limit, start).await;
+        }
+        assert!(start.elapsed() < Duration::from_millis(1));
+    }
 }

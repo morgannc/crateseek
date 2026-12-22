@@ -1,10 +1,14 @@
 use crateseek_core::{ClientConfig, CoreError, Session, SessionEvent, ShareIndex};
 use crateseek_mockslsk::{MockPeer, MockPeerConfig, MockServer, MockServerConfig, PeerMode};
 use crateseek_protocol::{
-    DistributedMessage, DistributedSearch, FileAttribute, PeerMessage, ServerResponse, ShareFolder,
-    SharedFile,
+    DistributedMessage, DistributedSearch, FileAttribute, LoginResponse, PeerMessage,
+    ServerRequest, ServerResponse, ShareFolder, SharedFile, password_checksum, read_server_request,
+    write_raw_frame, write_server_response,
 };
+use std::net::Ipv4Addr;
 use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::time::timeout;
 
 fn test_shares() -> ShareIndex {
     ShareIndex::new(vec![ShareFolder {
@@ -73,7 +77,7 @@ async fn run_search(peer_mode: PeerMode) {
     let response = wait_for_search_result(&mut session, token).await;
     assert_eq!(response.username, "bob");
     assert_eq!(response.public_files.len(), 1);
-    assert_eq!(response.public_files[0].path, "track.mp3");
+    assert_eq!(response.public_files[0].path, "Music\\Album\\track.mp3");
     assert_eq!(response.public_files[0].size, 4242);
 }
 
@@ -181,4 +185,66 @@ async fn embedded_distributed_search_is_answered() {
     .expect("timed out waiting for search response");
     assert_eq!(received.token, 77);
     assert_eq!(received.public_files.len(), 1);
+}
+
+#[tokio::test]
+async fn unknown_server_message_code_is_ignored() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+    let addr = listener.local_addr().expect("addr");
+    let server_task = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let request = read_server_request(&mut stream)
+            .await
+            .expect("read request")
+            .expect("request");
+        assert!(matches!(request, ServerRequest::Login(_)));
+        write_server_response(
+            &mut stream,
+            &ServerResponse::Login(LoginResponse::Accepted {
+                motd: "mock".to_owned(),
+                ip: Ipv4Addr::LOCALHOST,
+                checksum: password_checksum("secret"),
+                supporter: false,
+            }),
+        )
+        .await
+        .expect("login response");
+        let mut unknown = 99_999u32.to_le_bytes().to_vec();
+        unknown.extend_from_slice(&[0u8; 4]);
+        write_raw_frame(&mut stream, &unknown)
+            .await
+            .expect("unknown frame");
+        write_server_response(
+            &mut stream,
+            &ServerResponse::CantConnectToPeer {
+                token: 5,
+                username: "bob".to_owned(),
+            },
+        )
+        .await
+        .expect("cant connect");
+        while read_server_request(&mut stream)
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+        {}
+    });
+
+    let config = ClientConfig::new("alice", "secret", addr).with_listen_port(0);
+    let mut session = Session::connect(config).await.expect("connect");
+    let username = timeout(Duration::from_secs(2), async {
+        loop {
+            match session.next_event(Duration::from_secs(1)).await {
+                Ok(SessionEvent::PeerConnectFailed { username }) => return username,
+                Ok(_) => continue,
+                Err(err) => panic!("session error: {err}"),
+            }
+        }
+    })
+    .await
+    .expect("event timeout");
+    assert_eq!(username, "bob");
+    drop(session);
+    let _ = timeout(Duration::from_secs(2), server_task).await;
 }

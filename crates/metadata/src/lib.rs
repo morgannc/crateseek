@@ -4,6 +4,7 @@
 
 mod cache;
 mod error;
+mod extensions;
 mod genres;
 mod http;
 mod matching;

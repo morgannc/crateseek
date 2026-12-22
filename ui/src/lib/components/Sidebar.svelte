@@ -36,7 +36,7 @@
       <div class="brand-sub">SLSK // {settings.listen_port}</div>
     </div>
   </div>
-  <nav aria-label="Main">
+  <nav aria-label={t('navMain')}>
     {#each navItems as item (item.id)}
       <button
         type="button"

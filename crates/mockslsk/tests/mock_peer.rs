@@ -55,7 +55,10 @@ async fn serves_shares_queue_and_transfer_messages() {
     match reply {
         PeerMessage::SharedFileListResponse(response) => {
             assert_eq!(response.public_folders.len(), 1);
-            assert_eq!(response.public_folders[0].files[0].path, "track.mp3");
+            assert_eq!(
+                response.public_folders[0].files[0].path,
+                "Music\\Album\\track.mp3"
+            );
         }
         other => panic!("unexpected reply: {other:?}"),
     }
@@ -63,7 +66,7 @@ async fn serves_shares_queue_and_transfer_messages() {
     write_peer_message(
         &mut stream,
         &PeerMessage::QueueUpload {
-            path: "track.mp3".to_owned(),
+            path: "Music\\Album\\track.mp3".to_owned(),
         },
     )
     .await
@@ -94,7 +97,7 @@ async fn serves_shares_queue_and_transfer_messages() {
         &PeerMessage::TransferRequest {
             direction: TransferDirection::Download,
             token: 12,
-            path: "track.mp3".to_owned(),
+            path: "Music\\Album\\track.mp3".to_owned(),
             file_size: None,
         },
     )
@@ -116,7 +119,7 @@ async fn serves_shares_queue_and_transfer_messages() {
     write_peer_message(
         &mut stream,
         &PeerMessage::PlaceInQueueRequest {
-            path: "track.mp3".to_owned(),
+            path: "Music\\Album\\track.mp3".to_owned(),
         },
     )
     .await
@@ -163,7 +166,7 @@ async fn reports_denied_and_failed_uploads() {
     write_peer_message(
         &mut stream,
         &PeerMessage::QueueUpload {
-            path: "track.mp3".to_owned(),
+            path: "Music\\Album\\track.mp3".to_owned(),
         },
     )
     .await
@@ -198,7 +201,7 @@ async fn reports_denied_and_failed_uploads() {
     write_peer_message(
         &mut stream,
         &PeerMessage::QueueUpload {
-            path: "track.mp3".to_owned(),
+            path: "Music\\Album\\track.mp3".to_owned(),
         },
     )
     .await
@@ -264,4 +267,54 @@ async fn peer_delay_and_received_capture() {
             .iter()
             .any(|message| matches!(message, PeerMessage::FolderContentsRequest { .. }))
     );
+}
+
+#[tokio::test]
+async fn file_requests_resolve_full_virtual_path() {
+    let peer = MockPeer::start(MockPeerConfig::new("bob").with_shares(shares()))
+        .await
+        .expect("peer");
+    let mut stream = TcpStream::connect(peer.addr()).await.expect("connect");
+    write_peer_init(
+        &mut stream,
+        &PeerInitMessage::PeerInit {
+            username: "client".to_owned(),
+            connection_type: ConnectionType::Peer,
+            token: 0,
+        },
+    )
+    .await
+    .expect("init");
+
+    for (path, expected) in [
+        ("Music\\Album\\track.mp3", Some(4242)),
+        ("Music/Album/track.mp3", Some(4242)),
+        ("track.mp3", None),
+        ("../Music/Album/track.mp3", None),
+    ] {
+        write_peer_message(
+            &mut stream,
+            &PeerMessage::TransferRequest {
+                direction: TransferDirection::Upload,
+                token: 7,
+                path: path.to_owned(),
+                file_size: Some(0),
+            },
+        )
+        .await
+        .expect("send");
+        let reply = read_peer_message(&mut stream)
+            .await
+            .expect("read")
+            .expect("message");
+        match reply {
+            PeerMessage::TransferResponse {
+                allowed, file_size, ..
+            } => {
+                assert!(allowed);
+                assert_eq!(file_size, expected, "path {path}");
+            }
+            other => panic!("unexpected reply: {other:?}"),
+        }
+    }
 }

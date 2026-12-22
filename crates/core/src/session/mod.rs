@@ -130,7 +130,7 @@ struct PendingIndirect {
 }
 
 struct ParentInfo {
-    addr: SocketAddr,
+    addr: Option<SocketAddr>,
     level: Option<i32>,
     root: Option<String>,
 }

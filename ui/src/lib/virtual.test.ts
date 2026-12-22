@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareCells, computeVirtualWindow, sortRows } from './virtual';
+import { compareCells, computeVirtualWindow, menuFocusIndex, sortRows } from './virtual';
 import { formatBytes, formatDuration, progressPercent } from './format';
 
 describe('virtual window', () => {
@@ -39,5 +39,23 @@ describe('sorting and formatting', () => {
     expect(formatDuration(3661)).toBe('1:01:01');
     expect(progressPercent(50, 200)).toBe(25);
     expect(progressPercent(0, 0)).toBe(0);
+  });
+});
+
+describe('menu keyboard navigation', () => {
+  it('focuses and cycles enabled items while skipping disabled ones', () => {
+    const disabled = [true, false, false, false];
+    expect(menuFocusIndex(disabled, -1, 'ArrowDown')).toBe(1);
+    expect(menuFocusIndex(disabled, 1, 'ArrowDown')).toBe(2);
+    expect(menuFocusIndex(disabled, 3, 'ArrowDown')).toBe(1);
+    expect(menuFocusIndex(disabled, 1, 'ArrowUp')).toBe(3);
+  });
+
+  it('supports Home, End, enabled-only lists and all-disabled menus', () => {
+    const disabled = [false, true, false];
+    expect(menuFocusIndex(disabled, 0, 'End')).toBe(2);
+    expect(menuFocusIndex(disabled, 2, 'Home')).toBe(0);
+    expect(menuFocusIndex([false, true, false], -1, 'ArrowUp')).toBe(2);
+    expect(menuFocusIndex([true, true], 0, 'ArrowDown')).toBe(-1);
   });
 });

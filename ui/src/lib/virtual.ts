@@ -50,3 +50,25 @@ export function sortRows<T extends { cells: CellValue[] }>(
   });
   return sorted;
 }
+
+export type MenuNavigationKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
+
+export function menuFocusIndex(
+  disabled: readonly boolean[],
+  current: number,
+  key: MenuNavigationKey,
+): number {
+  const enabled: number[] = [];
+  disabled.forEach((isDisabled, index) => {
+    if (!isDisabled) enabled.push(index);
+  });
+  if (enabled.length === 0) return -1;
+  if (key === 'Home') return enabled[0];
+  if (key === 'End') return enabled[enabled.length - 1];
+  if (current < 0 || !enabled.includes(current)) {
+    return key === 'ArrowDown' ? enabled[0] : enabled[enabled.length - 1];
+  }
+  const position = enabled.indexOf(current);
+  const step = key === 'ArrowDown' ? 1 : -1;
+  return enabled[(position + step + enabled.length) % enabled.length];
+}

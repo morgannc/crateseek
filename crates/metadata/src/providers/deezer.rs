@@ -275,10 +275,7 @@ impl MetadataProvider for DeezerProvider {
             return Ok(Vec::new());
         }
         let url = self.url("/editorial/0/charts", &[]);
-        let response: ChartsResponse = self
-            .http
-            .get_json(self.id(), &url, CacheKind::Metadata)
-            .await?;
+        let response: ChartsResponse = self.http.get_json(self.id(), &url, CacheKind::News).await?;
         let albums = response
             .albums
             .map(|albums| albums.data)

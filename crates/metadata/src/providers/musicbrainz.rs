@@ -40,6 +40,7 @@ impl MusicBrainzProvider {
         &self,
         query: &str,
         limit: usize,
+        kind: CacheKind,
     ) -> Result<Vec<Release>, MetadataError> {
         if limit == 0 {
             return Ok(Vec::new());
@@ -50,10 +51,7 @@ impl MusicBrainzProvider {
             "/ws/2/release",
             &[("query", query), ("fmt", "json"), ("limit", &limit_string)],
         );
-        let response: ReleaseSearchResponse = self
-            .http
-            .get_json(self.id(), &url, CacheKind::Metadata)
-            .await?;
+        let response: ReleaseSearchResponse = self.http.get_json(self.id(), &url, kind).await?;
         Ok(response
             .releases
             .into_iter()
@@ -315,7 +313,8 @@ impl MetadataProvider for MusicBrainzProvider {
     }
 
     async fn new_releases(&self, limit: usize) -> Result<Vec<Release>, MetadataError> {
-        self.fetch_releases("date:[now-30days TO now]", limit).await
+        self.fetch_releases("date:[now-30days TO now]", limit, CacheKind::News)
+            .await
     }
 
     async fn artist_releases(&self, artist: &str) -> Result<Vec<Release>, MetadataError> {
@@ -324,6 +323,7 @@ impl MetadataProvider for MusicBrainzProvider {
             return Ok(Vec::new());
         }
         let query = format!("artist:\"{}\"", escape_lucene(artist));
-        self.fetch_releases(&query, ARTIST_RELEASES_LIMIT).await
+        self.fetch_releases(&query, ARTIST_RELEASES_LIMIT, CacheKind::Metadata)
+            .await
     }
 }
