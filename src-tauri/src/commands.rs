@@ -3,6 +3,7 @@ use crate::dto::{
     SearchTabDto, SettingsInput, SettingsView, ShareFileDto, TransferDto,
 };
 use crate::logging::sanitize_logs;
+use crate::login_error::{map_login_rejected, sanitize_reason};
 use crate::{AppError, AppState};
 use crateseek_core::{CoreError, Engine, resolve_server_addr};
 use crateseek_metadata::MetadataService;
@@ -17,7 +18,10 @@ pub(crate) fn map_error(err: CoreError) -> AppError {
         CoreError::Migration(_) => "MIGRATION",
         CoreError::Json(_) => "JSON",
         CoreError::Timeout(_) => "TIMEOUT",
-        CoreError::LoginRejected { .. } => "LOGIN_REJECTED",
+        CoreError::LoginRejected { reason, detail } => {
+            tracing::warn!(reason = %sanitize_reason(reason), "login rejected");
+            return map_login_rejected(reason, detail.as_deref());
+        }
         CoreError::ServerClosed => "SERVER_CLOSED",
         CoreError::ConnectionClosed => "CONNECTION_CLOSED",
         CoreError::UnexpectedServerMessage(_) => "UNEXPECTED_SERVER",

@@ -6,6 +6,16 @@ export const enErrors = {
   errorJson: 'The data could not be read.',
   errorTimeout: 'The request timed out. Try again.',
   errorLoginRejected: 'The server rejected your login. Check your username and password.',
+  errorLoginInvalidUsername:
+    'The server rejected this username. Use only printable ASCII characters, no leading or trailing spaces, and at most 30 characters.',
+  errorLoginEmptyPassword: 'Enter your password to log in.',
+  errorLoginInvalidPass:
+    'The password was rejected for this username. Check your password and caps lock.',
+  errorLoginInvalidVersion:
+    'The server rejected this client version. Please report an issue.',
+  errorLoginServerFull: 'The server is full. Try again later.',
+  errorLoginServerPrivate:
+    'This server is not accepting new registrations or connections right now.',
   errorServerClosed: 'The server closed the connection.',
   errorConnectionClosed: 'The connection closed unexpectedly.',
   errorUnexpectedServer: 'The server sent an unexpected response.',
@@ -37,6 +47,16 @@ export const frErrors: Record<ErrorTranslationKey, string> = {
   errorJson: 'Les données n’ont pas pu être lues.',
   errorTimeout: 'La requête a expiré. Réessayez.',
   errorLoginRejected: 'Le serveur a refusé la connexion. Vérifiez le nom d’utilisateur et le mot de passe.',
+  errorLoginInvalidUsername:
+    'Le serveur a refusé ce nom d’utilisateur. Utilisez uniquement des caractères ASCII imprimables, sans espace au début ni à la fin, et au plus 30 caractères.',
+  errorLoginEmptyPassword: 'Saisissez votre mot de passe pour vous connecter.',
+  errorLoginInvalidPass:
+    'Le mot de passe a été refusé pour ce nom d’utilisateur. Vérifiez votre mot de passe et la touche Verr. Maj.',
+  errorLoginInvalidVersion:
+    'Le serveur a refusé la version de ce client. Veuillez signaler un problème.',
+  errorLoginServerFull: 'Le serveur est complet. Réessayez plus tard.',
+  errorLoginServerPrivate:
+    'Ce serveur n’accepte pas de nouvelles inscriptions ni de nouvelles connexions pour le moment.',
   errorServerClosed: 'Le serveur a fermé la connexion.',
   errorConnectionClosed: 'La connexion s’est fermée de manière inattendue.',
   errorUnexpectedServer: 'Le serveur a envoyé une réponse inattendue.',

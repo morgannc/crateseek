@@ -16,6 +16,12 @@ const KNOWN_CODES = [
   'JSON',
   'TIMEOUT',
   'LOGIN_REJECTED',
+  'LOGIN_INVALID_USERNAME',
+  'LOGIN_EMPTY_PASSWORD',
+  'LOGIN_INVALID_PASS',
+  'LOGIN_INVALID_VERSION',
+  'LOGIN_SERVER_FULL',
+  'LOGIN_SERVER_PRIVATE',
   'SERVER_CLOSED',
   'CONNECTION_CLOSED',
   'UNEXPECTED_SERVER',
@@ -42,6 +48,40 @@ describe('translateError', () => {
       expect(translated).not.toContain('internal english detail');
       expect(translated).not.toContain(code);
       expect(translated.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('maps each login rejection code to a distinct localized message with EN/FR parity', () => {
+    const loginCodes = [
+      'LOGIN_REJECTED',
+      'LOGIN_INVALID_USERNAME',
+      'LOGIN_EMPTY_PASSWORD',
+      'LOGIN_INVALID_PASS',
+      'LOGIN_INVALID_VERSION',
+      'LOGIN_SERVER_FULL',
+      'LOGIN_SERVER_PRIVATE',
+    ];
+    const english = loginCodes.map((code) =>
+      translateError({ code, message: 'raw backend detail' }),
+    );
+    for (const translated of english) {
+      expect(translated).not.toContain('raw backend detail');
+      expect(translated.length).toBeGreaterThan(0);
+    }
+    expect(new Set(english).size).toBe(loginCodes.length);
+    setLocale('fr');
+    try {
+      const french = loginCodes.map((code) =>
+        translateError({ code, message: 'raw backend detail' }),
+      );
+      for (let index = 0; index < loginCodes.length; index += 1) {
+        expect(french[index]).not.toContain('raw backend detail');
+        expect(french[index]).not.toContain(loginCodes[index]);
+        expect(french[index].length).toBeGreaterThan(0);
+        expect(french[index]).not.toBe(english[index]);
+      }
+    } finally {
+      setLocale('en');
     }
   });
 

@@ -5,6 +5,7 @@ mod commands;
 mod dto;
 mod follows_runner;
 mod logging;
+mod login_error;
 mod metadata_commands;
 mod phase4_commands;
 mod phase5_commands;
